@@ -1,0 +1,68 @@
+# --- Data (re-downloadable) ---
+data/raw/
+data/processed/*
+!data/processed/.gitkeep
+!data/processed/splits.json
+*.gz
+*.zip
+*.jpg
+*.JPG
+*.png
+!figures/**/*.png
+# Split lists (data/processed/splits.json) ARE committed: the reproducibility contract.
+
+# --- Model weights / checkpoints ---
+checkpoints/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+*.onnx
+*.npy
+*.npz
+
+# --- Large / regenerable results ---
+results/**/preds_*.csv
+results/**/attributions/
+results/**/*.pkl
+results/**/*.parquet
+wandb/
+runs/
+lightning_logs/
+# Small results (metrics JSON, aggregated tables) ARE committed.
+
+# --- Secrets ---
+.env
+*.key
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- Gradio / HF ---
+.gradio/
+flagged/
+
+# --- LaTeX build artifacts ---
+report/**/*.aux
+report/**/*.log
+report/**/*.out
+report/**/*.toc
+report/**/*.bbl
+report/**/*.blg
+report/**/*.synctex.gz
+report/**/*.fdb_latexmk
+report/**/*.fls
+
+# --- OS / editors ---
+.DS_Store
+Icon?
+.vscode/
+.idea/

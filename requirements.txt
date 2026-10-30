@@ -1,0 +1,36 @@
+# Drone search-and-rescue: CNN person detector + RL search policy
+# Pinned 2026-10-30. Every pin is a stable release at least 2 weeks old.
+# Target Python: 3.11-3.13.
+#
+# Local (CPU):   pip install -r requirements.txt
+# Colab/Kaggle:  torch/torchvision are preinstalled with matching CUDA; do NOT reinstall them:
+#                grep -vE '^torch(vision)?==' requirements.txt > /tmp/req.txt && pip install -q -r /tmp/req.txt
+#                then log torch.__version__ in every run's metadata.
+
+# Core DL
+torch==2.14.1
+torchvision==0.29.1
+
+# RL
+stable-baselines3==2.9.0
+sb3-contrib==2.9.0        # MaskablePPO
+gymnasium==1.3.0          # 1.4.0 is newer than SB3 2.9.0; verify before upgrading
+
+# Data / ML
+numpy==2.4.6
+pandas==3.0.6
+scikit-learn==1.9.1
+pillow==12.3.0
+
+# Plotting / rendering
+matplotlib==3.11.2
+seaborn==0.13.2
+imageio==2.38.0           # search-path GIFs
+
+# Demo
+gradio==6.29.1
+
+# Utilities
+pyyaml==6.0.3
+tqdm==4.70.1
+pytest==9.1.1

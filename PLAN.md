@@ -1,0 +1,163 @@
+# PLAN: Can a Drone Learn Where to Look? Deep RL for Drone Search-and-Rescue
+
+*Last updated: 2026-10-30. Schedule: Mon 2 Nov – Sun 13 Dec 2026 (5 work weeks + 1 buffer week). Presentation in the week of 14 Dec 2026. Budget: about 10–12 h/week, one person.*
+
+Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
+
+---
+
+## 0. Decisions log
+
+| Decision | Choice | Date |
+|---|---|---|
+| Topic | Drone SAR active search (replaces clickbait detection, which moved to the NLP course: no RL component) | 2026-10-30 |
+| Dataset | HERIDAL (Zenodo AIR copy, CC BY 3.0); WiSARD as backup | 2026-10-30 |
+| DL part | CNN patch classifier: ImageNet ResNet-18 fine-tuned vs. small CNN from scratch | 2026-10-30 |
+| RL part | MaskablePPO (sb3-contrib) + hand-written REINFORCE (VAS-style) | 2026-10-30 |
+| Compute trick | Precompute detector scores + overview features once on GPU; env is pure numpy, RL on CPU | 2026-10-30 |
+| Seeds | Dev: seed 0. Final: seeds {0, 1, 2} for every learned model | 2026-10-30 |
+
+**Open items to confirm with the professor:** topic change approval, report format and page limit, presentation length, code submission.
+
+---
+
+## 1. Research questions
+
+- **RQ1 (search efficiency).** Within the same budget, does the RL agent find more people, and the first one sooner, than random, lawnmower and greedy-overview search?
+- **RQ2 (learned behaviour).** Does it exploit terrain cues visible from altitude (trails, clearings), and how do its paths differ from a sweep?
+- **RQ3 (detector in the loop).** How much search performance is lost when the oracle detector is replaced by the trained CNN?
+- **RQ4 (design choices).** ResNet-18 vs. scratch CNN as detector; PPO vs. REINFORCE as learner.
+
+---
+
+## 2. Related work (checked 2026-10-30)
+
+| Work | Setting | Gap for us |
+|---|---|---|
+| Visual Active Search, Sarkar et al., WACV 2024 (arXiv 2211.15788) | REINFORCE picks grid cells on satellite images (xView, DOTA); ResNet-34 overview + outcome map + budget; xView small car N=30, C=75: ANT 9.88 vs 4.78 greedy. PPO did worse | Vehicles/ships, oracle query |
+| PSRL-VAS, NeurIPS 2023 (arXiv 2310.09689) | Prediction + search modules, meta-learned | Same |
+| AiRLoc, ICLR 2023 ML4RS (arXiv 2209.03694) | REINFORCE + LSTM localises a given goal patch on 5×5/7×7 grid; 67.6% success | Goal given, no people/detector |
+| Ewers et al., Front. Robot. AI 2025 | SAC drone paths over synthetic probability maps; 238% of lawnmower | No imagery |
+| Manzini & Murphy 2023 (arXiv 2307.14527) | Real search: EfficientDet 91.5 AP on HERIDAL, but false alarms on rocks/limbs in the field | Motivates detector-in-the-loop (RQ3) |
+
+Contribution: VAS-style active search on real wilderness SAR imagery, with a trained detector instead of an oracle, lawnmower as main baseline, PPO vs. REINFORCE.
+
+---
+
+## 3. Data
+
+- HERIDAL: 4000×3000 px, 40–65 m altitude, Croatia/BiH; 1,583 train + 101 test images (test: 337 people). One 8.3 GB zip, md5 `c2b625ae986898a870b9d8a907aefe45`, PASCAL VOC.
+- Test set (101) untouched until final runs. Train split 85/15 train/val **by image**, seed 42; record in `data/processed/splits.json`.
+- Derived: 8×6 grid of 500×500 px cells (label = person box centre in cell); overview = photo downscaled to ~256×192; 8× flip/rotation augmentation for episodes.
+
+---
+
+## 4. Method
+
+**Detector (DL).** Cell → 224×224 → P(person). Weighted CE, flips/rotations/colour jitter, dropout, early stop on val recall at 5% FPR. Threshold chosen on val.
+
+**Environment (Gymnasium).**
+- Observation: overview features (frozen ResNet-18, 8×6 map) + outcome map (0 unvisited, +1 found, −1 nothing) + remaining budget, stacked as grid channels.
+- Action: one of 48 cells; visited cells masked.
+- Reward: +1 per new person detected; −0.05 per step; optional Manhattan travel cost.
+- Budget: B ∈ {8, 12, 16}; random B in training.
+- Metrics scored against true boxes (false alarms earn reward but are not "found").
+
+**Policies.** Random · Lawnmower · Greedy-overview (supervised overview classifier, descending score) · MaskablePPO · REINFORCE · Oracle (upper bound).
+
+---
+
+## 5. Experiments
+
+| # | Experiment | RQ |
+|---|---|---|
+| E1 | 6 policies × 3 budgets, CNN detector | RQ1 |
+| E2 | Same, oracle detector | RQ3 |
+| E3 | ResNet-18 vs scratch detector, PPO fixed | RQ4 |
+| E4 | PPO vs REINFORCE curves, final ANT, seed variance | RQ4 |
+| E5 | Travel cost on vs off | — |
+| E6 | Visit heatmaps + 5 animated episodes vs lawnmower | RQ2 |
+
+Metrics: ANT (people found), recall, steps to first find, zero-find rate; detector recall@5%FPR, precision, F1, PR-AUC. Mean ± std over 3 seeds; Wilcoxon signed-rank per test image (RL vs greedy). Tune on val with seed 0 only.
+
+---
+
+## 6. Week-by-week tasks
+
+### Week 1 (2–8 Nov): Data and the go/no-go gate
+- [ ] Private GitHub repo, Colab setup notebook (1.5 h)
+- [ ] `scripts/download_data.py`: HERIDAL zip + md5; VOC parsing; EDA (people per image, box sizes, empty images) (2 h)
+- [ ] Tiling, patch dataset, overview images, train/val split by image (2 h)
+- [ ] **Gate check:** overview-only classifier for "cell has person", val ROC-AUC (2 h)
+- [ ] **Gate decision Sun 8 Nov:** AUC ≥ 0.65 → go; else fallback (§7) (0.5 h)
+- [ ] Report: Data section draft (1 h)
+
+### Week 2 (9–15 Nov): CNN detector
+- [ ] Dataset/DataLoader with augmentation + class weights (1.5 h)
+- [ ] ResNet-18 fine-tune + scratch CNN on Colab, seed 0 (3 h)
+- [ ] Threshold at 5% FPR; PR curves; error gallery (2 h)
+- [ ] Precompute detector scores + overview features for all cells (1 h)
+- [ ] Report: DL method + detector results (1.5 h)
+
+### Week 3 (16–22 Nov): Environment and baselines
+- [ ] `env.py` with action mask, budget, reward, travel cost + tests (3 h)
+- [ ] Baselines + `evaluate.py` (3 h)
+- [ ] Baseline numbers on val; sanity order oracle > greedy > lawnmower ≈ random (1 h)
+- [ ] `render.py`: path-over-photo GIFs (2 h)
+
+### Week 4 (23–29 Nov): RL agents
+- [ ] MaskablePPO; tune lr + entropy on val (3 h)
+- [ ] REINFORCE, same policy net (3 h)
+- [ ] Final training: 3 seeds × 2 algorithms × 2 detectors (1 h active)
+- [ ] Report: RL method (2 h)
+
+### Week 5 (30 Nov–6 Dec): Evaluation and demo
+- [ ] Test runs E1–E5, tables, Wilcoxon (3 h)
+- [ ] Heatmaps + animations (E6) (2 h)
+- [ ] Gradio demo: RL vs lawnmower side by side (2 h)
+- [ ] Report: results + discussion (3 h)
+
+### Week 6 (7–13 Dec): Buffer
+- [ ] Intro, related work, conclusion, abstract; proofread (3 h)
+- [ ] Slides + backup video (2 h)
+- [ ] Rerun broken runs; README; final commit (2 h)
+- [ ] Rehearse 2× (1 h)
+
+---
+
+## 7. Risks and fallbacks
+
+| Risk | Early sign | Fallback |
+|---|---|---|
+| No terrain signal in overview | Gate AUC < 0.65 | Multi-scale "zoom" action, or WiSARD thermal |
+| Sparse reward | Many 0–1 person images | Stitch 2×2 photos; drop empty images from training episodes |
+| RL ≈ greedy | Val ANT within noise | Valid finding; analyse adaptation after misses + travel cost |
+| Detector false alarms | Precision < 0.3 | Report as RQ3; stretch: "confirm" re-inspection action |
+| PPO unstable | Flat/collapsing returns | Lower lr, more entropy, check mask; REINFORCE as second method |
+| Overfitting (~1.3k photos) | Train ANT ≫ val ANT | 8× augmentation, frozen encoder, early stop |
+| Colab dies | Disconnects | Only week 2 needs GPU; checkpoints to Drive; Kaggle backup |
+| Falling behind | < 70% of week done | Cut list |
+
+**Cut order:** E5 travel cost → Gradio demo (keep GIFs) → REINFORCE → scratch CNN → budgets 8/16. **Never cut:** CNN detector, PPO, four baselines, 3 seeds, test table, animations.
+
+---
+
+## 8. Folder structure
+
+```
+drone-sar-rl/
+├── PLAN.md  README.md  requirements.txt  pyproject.toml  .gitignore
+├── configs/                 # detector.yaml, ppo.yaml, reinforce.yaml
+├── data/raw/                # HERIDAL zip + extracted (gitignored)
+├── data/processed/          # tiles, cached features .npz (gitignored); splits.json (committed)
+├── src/sar/
+│   ├── data.py              # VOC parsing, tiling, overview, splits
+│   ├── detector.py          # ResNet-18 / scratch CNN, training, thresholding
+│   ├── features.py          # precompute detector scores + overview features
+│   ├── env.py               # Gymnasium SearchEnv with action mask
+│   ├── baselines.py         # random, lawnmower, greedy-overview, oracle
+│   ├── agents.py            # MaskablePPO setup, REINFORCE
+│   ├── evaluate.py          # ANT, recall, steps-to-first, stats tests
+│   └── render.py            # path-over-photo GIFs
+├── scripts/  notebooks/  tests/  results/  figures/  demo/  report/
+```
