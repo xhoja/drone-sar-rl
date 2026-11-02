@@ -8,6 +8,8 @@ A CNN detects people in real aerial wilderness photos (HERIDAL), and a reinforce
 
 ## Quickstart (to be filled in)
 
+**Colab:** open [`notebooks/00_colab_setup.ipynb`](notebooks/00_colab_setup.ipynb) and run all cells. Needs a read-only GitHub token saved as the Colab secret `GH_TOKEN`; the HERIDAL zip is cached on Google Drive.
+
 ```bash
 pip install -r requirements.txt
 # data download, detector training, RL training and evaluation commands will go here
