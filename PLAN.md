@@ -19,6 +19,7 @@ Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK
 | Google Earth / satellite data | Rejected: 30–60 cm/px makes a person 1–3 px, no labels, ToS bans datasets. OSM/land-cover search prior = future work only | 2026-11-02 |
 | Train/val split | 85/15 by **blocks of 20 consecutive frames** (site + flight + block), seed 42, not by single image: neighbouring frames of one flight may overlap | 2026-11-02 |
 | Unlabelled images | 37 train JPEGs without XML (`train_MED_1001`–`1036`, `train_BRK_2052`) excluded; image lists = `ImageSets/Main/trainval.txt` + `test.txt` | 2026-11-02 |
+| Week-1 gate | **PASS** (2026-11-03, seed 0, val, final epoch): overview-only ResNet-18 FCN cell AUC 0.860 at 256×192, 0.970 at 512×384; centre prior 0.662, random 0.506. People found in top-8 cells: 80% / 96% vs prior 35%. Overview resolution is now a design choice, see open item | 2026-11-03 |
 | Data storage on Colab | Only the zip on Drive (free Drive is 15 GB); extract to `/content/data/raw` each session | 2026-11-02 |
 
 **Open items to confirm with the professor:** topic change approval, report format and page limit, presentation length, code submission.
