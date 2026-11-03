@@ -4,6 +4,7 @@ data/processed/*
 !data/processed/.gitkeep
 !data/processed/splits.json
 !data/processed/folds.json
+!data/processed/test_clean.json
 *.gz
 *.zip
 *.jpg
