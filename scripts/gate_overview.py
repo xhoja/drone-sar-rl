@@ -14,8 +14,14 @@ Reported on val:
 
 Gate (PLAN.md): model val AUC >= 0.65 -> go. It should also beat the prior.
 
+Options for the resolution sweep:
+- --input-size W H: bilinearly upsample the overview to this model input, so different overview
+  resolutions (= flight altitudes) are compared with the same network and receptive field.
+- --split-mode site: instead of splits.json, hold out whole sites (about 15% of train+val images)
+  as val, to check that near-duplicate neighbouring frames do not inflate the block-split score.
+
     python scripts/gate_overview.py --size 512 384
-    python scripts/gate_overview.py --size 256 192
+    python scripts/gate_overview.py --size 128 96 --input-size 512 384 --split-mode site
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import torchvision
 from sklearn.metrics import roc_auc_score
 
@@ -51,9 +58,26 @@ class OverviewFCN(nn.Module):
         return self.pool(self.head(self.body(x))).squeeze(1)  # (B, rows, cols) logits
 
 
-def to_tensor(images: np.ndarray, device) -> torch.Tensor:
+def to_tensor(images: np.ndarray, device, input_size: tuple[int, int] | None = None) -> torch.Tensor:
     x = torch.from_numpy(images).to(device).permute(0, 3, 1, 2).float().div_(255)
+    if input_size is not None and (x.shape[-1], x.shape[-2]) != tuple(input_size):
+        x = F.interpolate(x, size=(input_size[1], input_size[0]), mode="bilinear", align_corners=False)
     return (x - MEAN.to(device)) / STD.to(device)
+
+
+def site_split(ids: np.ndarray, pool: np.ndarray, val_frac: float, seed: int) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Boolean train/val masks over all rows: whole sites from `pool` go to val until >= val_frac."""
+    sites = np.array([i.split("_")[1] for i in ids])
+    names = sorted(set(sites[pool]))
+    np.random.default_rng(seed).shuffle(names)
+    target, chosen, n = val_frac * pool.sum(), [], 0
+    for s in names:
+        if n >= target:
+            break
+        chosen.append(s)
+        n += int((pool & (sites == s)).sum())
+    va = pool & np.isin(sites, chosen)
+    return pool & ~va, va, sorted(str(c) for c in chosen)
 
 
 def augment(x: torch.Tensor, y: torch.Tensor, gen: torch.Generator):
@@ -66,11 +90,11 @@ def augment(x: torch.Tensor, y: torch.Tensor, gen: torch.Generator):
 
 
 @torch.no_grad()
-def predict(model, images, device, batch=64) -> np.ndarray:
+def predict(model, images, device, input_size=None, batch=64) -> np.ndarray:
     model.eval()
     out = []
     for i in range(0, len(images), batch):
-        out.append(torch.sigmoid(model(to_tensor(images[i : i + batch], device))).float().cpu().numpy())
+        out.append(torch.sigmoid(model(to_tensor(images[i : i + batch], device, input_size))).float().cpu().numpy())
     return np.concatenate(out)
 
 
@@ -101,6 +125,9 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-pretrained", action="store_true")
+    ap.add_argument("--input-size", type=int, nargs=2, default=None, metavar=("W", "H"),
+                    help="upsample overviews to this model input (default: native overview size)")
+    ap.add_argument("--split-mode", choices=("block", "site"), default="block")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "gate")
     args = ap.parse_args()
 
@@ -111,10 +138,16 @@ def main() -> None:
 
     d = np.load(args.data / f"overviews_{args.size[0]}x{args.size[1]}.npz")
     split = d["split"]
-    tr, va = split == "train", split == "val"  # test is never touched here
+    held_out_sites = None
+    if args.split_mode == "block":
+        tr, va = split == "train", split == "val"  # test is never touched here
+    else:
+        tr, va, held_out_sites = site_split(d["ids"], split != "test", 0.15, args.seed)
     Xtr, Ytr, Xva, Yva = d["images"][tr], d["labels"][tr], d["images"][va], d["labels"][va]
     grid = Ytr.shape[1:]
-    print(f"device {device} | train {len(Xtr)} | val {len(Xva)} | grid {grid} | input {args.size[0]}x{args.size[1]}")
+    in_size = tuple(args.input_size) if args.input_size else tuple(args.size)
+    print(f"device {device} | split {args.split_mode}{' ' + str(held_out_sites) if held_out_sites else ''} | "
+          f"train {len(Xtr)} | val {len(Xva)} | grid {grid} | overview {args.size[0]}x{args.size[1]} -> input {in_size[0]}x{in_size[1]}")
 
     pos = (Ytr > 0).mean()
     pos_weight = torch.tensor((1 - pos) / pos, device=device)
@@ -134,7 +167,7 @@ def main() -> None:
         model.train()
         t0, total = time.time(), 0.0
         for idx in np.array_split(rng.permutation(len(Xtr)), max(1, len(Xtr) // args.batch)):
-            x = to_tensor(Xtr[idx], device)
+            x = to_tensor(Xtr[idx], device, in_size)
             y = torch.from_numpy((Ytr[idx] > 0).astype(np.float32)).to(device)
             x, y = augment(x, y, gen)
             with torch.autocast(device.type, enabled=use_amp):
@@ -145,7 +178,7 @@ def main() -> None:
             scaler.update()
             total += loss.item() * len(idx)
         sched.step()
-        m = evaluate(predict(model, Xva, device), Yva)
+        m = evaluate(predict(model, Xva, device, in_size), Yva)
         history.append({"epoch": epoch, "train_loss": total / len(Xtr), **m})
         if best is None or m["auc_all_cells"] > best["auc_all_cells"]:
             best = {"epoch": epoch, **m}
@@ -154,7 +187,8 @@ def main() -> None:
 
     final = history[-1]
     result = {
-        "input_size": list(args.size), "grid": list(grid), "epochs": args.epochs, "seed": args.seed,
+        "input_size": list(args.size), "model_input": list(in_size), "split_mode": args.split_mode,
+        "held_out_sites": held_out_sites, "grid": list(grid), "epochs": args.epochs, "seed": args.seed,
         "pretrained": not args.no_pretrained, "torch": torch.__version__, "device": str(device),
         "train_images": int(len(Xtr)), "val_images": int(len(Xva)), "train_positive_cell_rate": float(pos),
         "model_final_epoch": {k: v for k, v in final.items() if k not in ("epoch", "train_loss")},
@@ -168,7 +202,12 @@ def main() -> None:
                       "pass": bool(auc >= 0.65), "beats_prior": bool(auc > prior_auc)}
 
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"gate_{args.size[0]}x{args.size[1]}_seed{args.seed}.json"
+    tag = f"gate_{args.size[0]}x{args.size[1]}"
+    if args.input_size:
+        tag += f"_in{in_size[0]}x{in_size[1]}"
+    if args.split_mode != "block":
+        tag += f"_{args.split_mode}"
+    path = args.out / f"{tag}_seed{args.seed}.json"
     path.write_text(json.dumps(result, indent=1) + "\n")
 
     print("\n                     AUC all   AUC w/ people   found@8  found@12  found@16")
