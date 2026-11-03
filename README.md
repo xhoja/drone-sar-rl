@@ -4,7 +4,23 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (week 1 of 6):** data pipeline, cleaning and leakage-free cross-validation done; overview model next. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (week 1 of 6, 3 Nov 2026):** data cleaning, leakage-free cross-validation and the overview model are done; the cell detector (`03`) is written and runs next. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+
+## Results so far
+
+**Data (`01`).** The official HERIDAL test set is contaminated: 75 of 101 test photos have a near-identical twin in the training set (image hash, mostly the same photo annotated twice), and two "test" sites are renamed training sites. Primary test numbers will therefore use the de-duplicated subset (`data/processed/test_clean.json`, 26 photos / 156 people); the full official test is reported only for comparison with published work, clearly flagged. Duplicates never cross our CV folds.
+
+**Overview model (`02`).** Out-of-fold on unseen sites (mean ± std over 5 folds; recall@8 = share of people found by inspecting the 8 highest-scoring of 48 cells):
+
+| Model | Within-image AUC | Recall@8 |
+|---|---|---|
+| Random | 0.502 ± 0.013 | 0.156 ± 0.016 |
+| Centre prior | 0.627 ± 0.058 | 0.268 ± 0.076 |
+| ResNet-18 FCN, 128×96, no regularisation | 0.705 ± 0.017 | 0.486 ± 0.010 |
+| **ResNet-18 FCN, 128×96, regularised** (chosen) | **0.820 ± 0.038** | **0.676 ± 0.068** |
+| ResNet-18 FCN, 192×144, regularised | 0.878 ± 0.044 | 0.771 ± 0.077 |
+
+The overview resolution acts as flight altitude and was fixed at 128×96 by a pre-registered rule (recall@8 closest to 0.675), so the overview helps but leaves room for the search policy. Platt scaling brings calibration error from 0.474 to 0.004. The learning curve is still rising (0.726 → 0.782 → 0.820 at 25/50/100 % of data), and Grad-CAM shows the model relies on context (roads, vehicles, bright objects, groups); isolated people in grass are invisible at this altitude. Full numbers: `results/overview/summary.json`.
 
 ## Notebooks
 
@@ -13,9 +29,9 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | Notebook | Content | Status |
 |---|---|---|
 | [`00_colab_setup`](notebooks/00_colab_setup.ipynb) | Reproducible environment, dataset download and integrity check | executed |
-| [`01_data_cleaning_preprocessing`](notebooks/01_data_cleaning_preprocessing.ipynb) | Audit, cleaning, EDA, cell-label rules, near-duplicates, site-grouped folds, overviews, patches, augmentation | running |
-| `02_overview_model` | 5-fold overview model, size choice, calibration, Grad-CAM | planned |
-| `03_cell_detector` | ResNet-18 vs. scratch CNN, thresholds, out-of-fold scores | planned |
+| [`01_data_cleaning_preprocessing`](notebooks/01_data_cleaning_preprocessing.ipynb) | Audit, cleaning, EDA, cell-label rules, near-duplicates, test contamination, site-grouped folds, overviews, patches, augmentation | executed |
+| [`02_overview_model`](notebooks/02_overview_model.ipynb) | Nested 5-fold overview model, regularisation, size choice, calibration, learning curve, Grad-CAM | executed |
+| [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | written, run pending |
 | `04_yolo_detector` | Tiled YOLO person detector (extension) | planned |
 | `05_environment_baselines` | Search environment with battery budget, six baselines | planned |
 | `06_rl_training` | MaskablePPO and REINFORCE | planned |
@@ -25,7 +41,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 
 ## Evaluation protocol in one paragraph
 
-The 101 HERIDAL test photos are a lockbox, opened once by `07_final_test`. All model selection uses **site-grouped 5-fold cross-validation** (`data/processed/folds.json`): whole survey sites go to one fold, because neighbouring frames of a flight are near-duplicates and would otherwise leak between training and validation. Every training run is logged to `results/runs.csv`. Numbers are reported as mean ± std over folds and seeds, with cluster-bootstrap confidence intervals over photos.
+The HERIDAL test photos are a lockbox, opened once by `07_final_test`; the de-duplicated subset is the primary test. All model selection uses **site-grouped 5-fold cross-validation** (`data/processed/folds.json`): whole survey sites go to one fold, so every validation score is on sites the model never saw. Training is nested: for outer fold *k*, fold *k*+1 is used for early stopping and the other three folds for fitting; Platt calibration is cross-fitted on the other folds' out-of-fold scores. Out-of-fold scores over all 1,546 training photos are the main evidence and the inputs to the search environment. Every training run is logged to `results/runs.csv`. Numbers are reported as mean ± std over folds and seeds, with cluster-bootstrap confidence intervals over photos.
 
 ## Reproduce
 
@@ -39,17 +55,21 @@ python scripts/make_folds.py                    # rebuilds data/processed/folds.
 python scripts/eda.py
 python scripts/build_overviews.py --size 128 96
 python scripts/build_patches.py
+python scripts/test_overlap.py                  # train/test duplicate check
+python scripts/train_overview.py --help         # GPU recommended
+python scripts/train_detector.py --help
 pytest
 ```
 
 ## Repository layout
 
 ```
-src/sar/        data.py (parsing, labels, folds, overviews, patches) · metrics.py · registry.py
-scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches
+src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview.py · detector.py · metrics.py · registry.py
+scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · test_overlap
+                train_overview · predict_overview_oof · train_detector
 notebooks/      executed notebooks, one per stage
-data/processed/ folds.json and splits.json (committed); overviews, patches, cells.csv (regenerable)
-results/        metrics JSON and runs.csv      figures/   generated figures
+data/processed/ folds.json, splits.json, test_clean.json (committed); overviews, patches, cells.csv (regenerable)
+results/        metrics JSON and runs.csv      figures/   generated figures (data, eda, overview)
 tests/          pytest suite                   archive/   superseded week-1 versions (see archive/README.md)
 ```
 
