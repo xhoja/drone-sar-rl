@@ -2,9 +2,11 @@
 
 *Last updated: 2026-11-03. Schedule: Mon 2 Nov – Sun 13 Dec 2026 (5 work weeks + 1 buffer week). Presentation in the week of 14 Dec 2026. Budget: about 10–12 h/week, one person.*
 
-Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
+Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
 
 ---
+
+**v2 (2026-11-03):** aim for a master-level A: lockbox test, site-grouped cross-validation, anti-overfitting toolkit, tiered extras, one executed notebook per stage.
 
 ## 0. Decisions log
 
@@ -17,7 +19,7 @@ Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK
 | Compute trick | Precompute detector scores + overview features once on GPU; env is pure numpy, RL on CPU | 2026-10-30 |
 | Seeds | Dev: seed 0. Final: seeds {0, 1, 2} for every learned model | 2026-10-30 |
 | Google Earth / satellite data | Rejected: 30–60 cm/px makes a person 1–3 px, no labels, ToS bans datasets. OSM/land-cover search prior = future work only | 2026-11-02 |
-| Train/val split | 85/15 by **blocks of 20 consecutive frames** (site + flight + block), seed 42, not by single image: neighbouring frames of one flight may overlap | 2026-11-02 |
+| Train/val split (v1, superseded by v2 folds for model selection) | 85/15 by **blocks of 20 consecutive frames** (site + flight + block), seed 42, not by single image: neighbouring frames of one flight may overlap | 2026-11-02 |
 | Unlabelled images | 37 train JPEGs without XML (`train_MED_1001`–`1036`, `train_BRK_2052`) excluded; image lists = `ImageSets/Main/trainval.txt` + `test.txt` | 2026-11-02 |
 | Week-1 gate | **PASS** (2026-11-03, seed 0, val, final epoch): overview-only ResNet-18 FCN cell AUC 0.860 at 256×192, 0.970 at 512×384; centre prior 0.662, random 0.506. People found in top-8 cells: 80% / 96% vs prior 35%. Overview resolution is now a design choice, see open item | 2026-11-03 |
 | Overview too informative | At 512×384 greedy-overview already finds 96% of people in 8 cells, leaving RL no room. Overview resolution becomes a deliberate setting (= flight altitude): sweep 128×96 … 512×384 with a fixed 512×384 model input, block and site-held-out splits; pick the size where greedy finds about 60–70% at the smallest budget | 2026-11-03 |
@@ -25,17 +27,23 @@ Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK
 | Travel cost | **Core, not optional.** Budget = battery: each visit costs 1 + flight distance from the previous cell; drone starts at a launch corner. Visit order then matters, which greedy-by-score ignores. Visit-count budget kept only as an ablation (E5) | 2026-11-03 |
 | Extra baselines | Centre-first (EDA: people cluster mid-frame) and greedy-with-distance (score − λ·distance, λ tuned on val) so RL is compared with the strongest simple heuristics | 2026-11-03 |
 | Data storage on Colab | Only the zip on Drive (free Drive is 15 GB); extract to `/content/data/raw` each session | 2026-11-02 |
+| Evaluation protocol (v2) | **Test set is a lockbox**: read once, at the end, by `07_final_test`. Every training run is evaluated on held-out validation data automatically; tuning uses validation only. Supervised models use **site-grouped 5-fold cross-validation** (no site in two folds); RL is tuned on one held-out site group | 2026-11-03 (proposed) |
+| Out-of-fold features for RL | Detector and overview scores fed to RL for a training image must come from the fold model that did **not** train on that image (out-of-fold predictions). Otherwise RL learns to trust over-confident scores and collapses on test | 2026-11-03 (proposed) |
+| Final supervised models | 5-fold ensemble (mean of fold models) + flip test-time augmentation; ensemble spread doubles as an uncertainty estimate | 2026-11-03 (proposed) |
+| Extras ("wow" tiers) | Tier 1: calibrated belief map, Grad-CAM, learning curves, Gradio demo. Tier 2: tiled YOLO person detector with AP vs. literature; SAM box-prompted person masks + "what makes a person findable from altitude" analysis. Tier 3: altitude/zoom action. See §7 | 2026-11-03 (proposed) |
+| Notebooks | One executed notebook per stage (outputs kept), each ending with a "what we tried / what we changed" log. Week-1 gate notebooks move to `notebooks/archive/` | 2026-11-03 (proposed) |
 
-**Open items to confirm with the professor:** topic change approval, report format and page limit, presentation length, code submission.
+**Pending (decided by experiments in week 1–2, not by taste):** cell label rule (centre vs ≥25 % overlap vs soft area), overview size (128×96 vs 192×144 after regularisation), share of empty images in RL training.
 
 ---
 
 ## 1. Research questions
 
 - **RQ1 (search efficiency).** Within the same battery budget (visits + flight distance), does the RL agent find more people, and the first one sooner, than random, lawnmower, centre-first, greedy-overview and greedy-with-distance search?
-- **RQ2 (learned behaviour).** Does it exploit terrain cues visible from altitude (trails, clearings), and how do its paths differ from a sweep?
-- **RQ3 (detector in the loop).** How much search performance is lost when the oracle detector is replaced by the trained CNN?
-- **RQ4 (design choices).** ResNet-18 vs. scratch CNN as detector; PPO vs. REINFORCE as learner.
+- **RQ2 (learned behaviour).** What does the agent look at from altitude (Grad-CAM on the overview model), and how do its paths differ from a sweep?
+- **RQ3 (detector in the loop).** How much search performance is lost when the oracle detector is replaced by the trained CNN, and does a calibrated belief map recover part of it?
+- **RQ4 (design choices).** ResNet-18 vs. scratch CNN vs. tiled YOLO as detector; PPO vs. REINFORCE as learner.
+- **RQ5 (findability, tier 2).** Which person properties (pixel area, contrast with background, pose, occlusion; from SAM masks) predict whether a person is visible in the overview and found by the agent?
 
 ---
 
@@ -56,121 +64,195 @@ Contribution: VAS-style active search on real wilderness SAR imagery, with a tra
 ## 3. Data
 
 - HERIDAL: 4000×3000 px, 40–65 m altitude, Croatia/BiH; 1,583 train + 101 test images (test: 337 people). One 8.3 GB zip, md5 `c2b625ae986898a870b9d8a907aefe45`, PASCAL VOC.
-- Usable (EDA 2026-11-02, `results/eda/eda.json`): train 1,546 images (561 with no person), 2,892 people; test 101 images, all with people, 337 people. 4 test sites never appear in train (BLI, CAB, GRO, MOB).
-- People are small and sparse: median box long side 72 px; 3.0% of all train cells hold a person (4.8% in images with people, about 2 of 48 cells); 21% of boxes cross a cell border. People cluster toward the image centre, so a **centre-first** heuristic baseline is needed to keep the RL comparison fair.
-- Test set (101) untouched until final runs. Train split 85/15 by blocks of 20 consecutive frames, seed 42 → train 1,298 / val 248 images, in `data/processed/splits.json` (`scripts/make_splits.py`).
-- Derived: 8×6 grid of 500×500 px cells (label = person box centre in cell); overview = photo downscaled to 128×96 (chosen by the week-1 sweep, `results/gate_sweep/`), upsampled to 512×384 for the CNN; 8× flip/rotation augmentation for episodes.
+- Usable (EDA 2026-11-02, `results/eda/eda.json`): train 1,546 images (561 with no person), 2,892 people, 13 sites; test 101 images, all with people, 337 people, 4 sites never seen in train (BLI, CAB, GRO, MOB).
+- People are small and sparse: median box long side 72 px; about 2 of 48 cells hold a person in images with people; 21 % of boxes cross a cell border; strong centre bias.
+- Known traps (diagnostics 2026-11-03): ZRI is 115 images but ~44 % of train people (crowds), so people-weighted metrics are dominated by it; neighbouring frames overlap (15 % of block-split val frames have a train frame within ±2); test has no empty images while train has 38 %.
+- Derived: 8×6 grid of 500×500 px cells; overview = photo downscaled (128×96 provisional) and upsampled to 512×384 for the CNN.
+
+**Data notebook `01_data_cleaning_preprocessing`** (executed on Colab, outputs kept) documents every step: raw audit (counts, mismatches, empty XMLs, wrong `<filename>`, unlabelled images), box sanity checks, **near-duplicate check** (perceptual hashes within train and train↔test), site/people distributions, label-rule comparison with pictures, split construction and leakage measurement, overview and cell-patch generation, augmentation previews, and the final processed files with their sizes and hashes.
 
 ---
 
-## 4. Method
+## 4. Evaluation protocol: how we train, test and tune without fooling ourselves
 
-**Detector (DL).** Cell → 224×224 → P(person). Weighted CE, flips/rotations/colour jitter, dropout, early stop on val recall at 5% FPR. Threshold chosen on val.
+1. **Three levels of data.** Train folds (fit) → validation fold (tune, early-stop, choose) → test lockbox (report once). "Test after every training" means: every run is automatically scored on its **validation fold**; the real test set is opened only by `07_final_test`, once, with frozen code.
+2. **Site-grouped 5-fold CV** for every supervised model: the 13 train sites are split into 5 folds balanced by image count (ZRI's crowds kept in one fold), fixed seed, committed as `data/processed/folds.json`. Every number is mean ± std over folds. This removes neighbour-frame leakage and mimics the unseen test sites.
+3. **RL** trains on the sites of folds 1–4 and is tuned on fold 0 (held-out sites); detector/overview inputs are out-of-fold predictions.
+4. **The loop after every training run:** score on validation → compare with the previous best in the run registry → look at the error gallery (worst false positives/negatives) → change **one** thing → rerun. Every run appends a row to `results/runs.csv` (run id, git commit, config, fold, seed, train metric, val metric, train–val gap, minutes).
+5. **Overfitting monitors in every run:** train vs. val curves saved as figures; early stopping on the validation metric with patience; the train–val gap is reported, not just the val score.
+6. **Search-relevant metrics, not only AUC:** within-image AUC and per-image recall@k (each image weighs the same, so ZRI's crowds cannot dominate) next to the pooled numbers; detector: recall at 5 % FPR, PR-AUC, calibration error (ECE); RL: people found, first-find step, battery used.
+7. **Statistics:** 3 seeds for every final model; 95 % confidence intervals by **cluster bootstrap over images** (people in one photo are not independent); Wilcoxon signed-rank per test image for RL vs. the best baseline; Holm correction across comparisons.
+8. **Reproducibility:** pinned requirements, configs in `configs/*.yaml`, splits/folds committed, seeds logged, every figure produced by a script.
+
+---
+
+## 5. Highest accuracy without overfitting: the toolkit
+
+Ordered by expected gain per hour. Each lever is tried on validation folds and kept only if it helps the **mean over folds**.
+
+| Lever | Overview model | Cell detector | RL agent |
+|---|---|---|---|
+| Transfer learning | ImageNet ResNet-18; lower learning rate for the backbone than for the head | Same; compare with scratch CNN (RQ4) | Frozen pretrained features as input |
+| Early stopping | Patience 4 on val within-image AUC | Patience 5 on val recall@5 %FPR | Stop on val people-found |
+| Augmentation | Flips, 180° rotation, colour jitter, random blur/downscale (altitude jitter) | All 8 flips/rotations, colour jitter, scale jitter, blur, cutout | 8 flips/rotations of every episode; random battery level |
+| Regularisation | Weight decay, dropout before the 1×1 head, label smoothing | Weight decay, dropout, focal loss vs. weighted BCE | Entropy bonus, small policy network |
+| Hard examples | — | Hard-negative mining (rocks, branches, bags: the known false alarms) | — |
+| Labels | Rule chosen by experiment (centre / ≥25 % overlap / soft area) | Same rule; border-crossing people counted in every cell they cover | "Found" = visiting a cell holding ≥25 % of a person box |
+| Hyper-parameters | Small random search (≤12 runs, logged) over lr, weight decay, augmentation strength | Same | lr, entropy coefficient, n_steps (≤10 runs) |
+| Ensembling + TTA | Mean of 5 fold models + horizontal/vertical flips | Same | — |
+| Calibration | Temperature scaling on validation; reliability diagram | Same; threshold at 5 % FPR on validation | Uses calibrated probabilities |
+| Diagnostics | Learning curve (25/50/75/100 % of train sites) shows whether more data would help | Same | Train vs. val people-found per checkpoint |
+
+---
+
+## 6. Method
+
+**Overview model.** Overview (128×96) → upsampled 512×384 → ResNet-18 FCN → 8×6 person probabilities. 5-fold, ensembled, calibrated.
+
+**Cell detector (DL core).** Cell 500×500 → 224×224 → P(person). ResNet-18 fine-tuned vs. small CNN from scratch, both with the §5 toolkit. Threshold at 5 % FPR on validation. Out-of-fold scores for every train cell; ensemble scores for test.
+
+**Tiled YOLO detector (tier 2).** Person boxes on 1024 px tiles (ultralytics, AGPL-3.0, academic use; version pinned at implementation). Reported as AP50 on the test lockbox next to published HERIDAL results; cell score = max box confidence in the cell. Answers "does a modern detector change the search results?" (RQ4).
+
+**Belief map (tier 1).** Prior per cell = calibrated overview probability; after visiting a cell, Bayes update with the detector's validation true/false-positive rates. Gives a principled "greedy-posterior" baseline and an uncertainty-aware RL observation (RQ3).
 
 **Environment (Gymnasium).**
-- Observation: overview features (frozen ResNet-18, 8×6 map) + outcome map (0 unvisited, +1 found, −1 nothing) + remaining budget, stacked as grid channels.
-- Action: one of 48 cells; visited cells and cells the remaining battery cannot reach are masked.
-- Reward: +1 per new person detected; −0.05 per step.
-- Battery budget: each visit costs 1 (inspection) + Euclidean flight distance in cell units from the previous cell; the drone starts at a launch corner; the episode ends when the battery cannot pay for any further visit. Three budget levels, set on val in week 3 so a lawnmower sweep covers about 1/3, 1/2 and 2/3 of the grid; random level in training.
-- Position is part of the observation (one-hot channel of the current cell).
-- Metrics scored against true boxes (false alarms earn reward but are not "found").
+- Observation channels on the 8×6 grid: belief map, ensemble uncertainty, outcome map (0 unvisited, +1 found, −1 nothing), current position (one-hot), remaining battery.
+- Action: one of 48 cells; visited cells and cells the battery cannot reach are masked.
+- Reward: +1 per new person found; −0.05 per step.
+- Battery: each visit costs 1 + Euclidean flight distance (cells) from the previous cell; start at a launch corner; three battery levels set on validation so a lawnmower covers about 1/3, 1/2 and 2/3 of the grid.
+- Training episodes from fold 1–4 images × 8 flips/rotations; empty images at a reduced share (decided on validation); evaluation on images with people (as in test) plus a separate empty-image false-alarm report.
 
-**Policies.** Random · Lawnmower · Centre-first · Greedy-overview (supervised overview classifier, descending score) · Greedy-with-distance (score − λ·distance) · MaskablePPO · REINFORCE · Oracle (upper bound).
+**Policies.** Random · Lawnmower · Centre-first · Greedy-overview · Greedy-with-distance · Greedy-posterior (belief map) · MaskablePPO · REINFORCE · Oracle (upper bound).
 
 ---
 
-## 5. Experiments
+## 7. Extras for the wow factor (planned, tiered, each with a clear question)
+
+| Tier | Extra | Question it answers | Cost |
+|---|---|---|---|
+| 1 | Calibrated belief map + uncertainty channel | Does knowing *how sure* the detector is make search better? (RQ3) | 2 h |
+| 1 | Grad-CAM on the overview model | What does it see at 128×96, where a person is ~2 px: the person, trails, clearings? (RQ2) | 1.5 h |
+| 1 | Learning curves | Are we data-limited? (would more photos help) | 1 h |
+| 1 | Gradio demo + search GIFs | Pick a test photo, watch lawnmower vs. greedy vs. RL search side by side, belief map updating live | 3 h |
+| 2 | Tiled YOLO detector, AP vs. literature | Is our detector competitive with published HERIDAL results? | 5 h |
+| 2 | SAM box-prompted person masks | Pixel-accurate people for figures; per-person area and contrast for the findability analysis (RQ5) | 4 h |
+| 3 | Altitude/zoom action | Can the agent learn when to fly lower for a sharper look? | 6 h+ |
+
+SAM masks are generated from the ground-truth boxes (no mask labels exist), checked by eye on a sample of 50, and used for analysis and figures, not as training targets. Segmentation as a trained model is not planned: with box-only labels it would add cost without answering a research question.
+
+---
+
+## 8. Experiments
 
 | # | Experiment | RQ |
 |---|---|---|
-| E1 | 8 policies × 3 battery budgets, CNN detector | RQ1 |
-| E2 | Same, oracle detector | RQ3 |
-| E3 | ResNet-18 vs scratch detector, PPO fixed | RQ4 |
-| E4 | PPO vs REINFORCE curves, final ANT, seed variance | RQ4 |
-| E5 | Battery budget vs plain visit-count budget (travel cost off) | RQ1 |
-| E6 | Visit heatmaps + 5 animated episodes vs lawnmower | RQ2 |
-
-Metrics: ANT (people found), recall, steps to first find, zero-find rate; detector recall@5%FPR, precision, F1, PR-AUC. Mean ± std over 3 seeds; Wilcoxon signed-rank per test image (RL vs greedy). Tune on val with seed 0 only.
+| E1 | 9 policies × 3 battery budgets, ensemble detector, test lockbox | RQ1 |
+| E2 | Same, oracle detector vs. CNN detector vs. YOLO | RQ3, RQ4 |
+| E3 | ResNet-18 vs. scratch CNN detector (5-fold, + learning curve) | RQ4 |
+| E4 | PPO vs. REINFORCE: curves, final score, seed variance | RQ4 |
+| E5 | Battery budget vs. plain visit-count budget | RQ1 |
+| E6 | Belief map + uncertainty channel on vs. off | RQ3 |
+| E7 | Grad-CAM, visit heatmaps, 5 animated episodes | RQ2 |
+| E8 | Findability: person area/contrast vs. overview score and found-rate | RQ5 |
 
 ---
 
-## 6. Week-by-week tasks
+## 9. Notebooks (all executed on Colab, outputs kept in the repo)
+
+| Notebook | Content |
+|---|---|
+| `00_colab_setup` | GPU, Drive, clone, installs, data |
+| `01_data_cleaning_preprocessing` | Audit, cleaning, duplicates, labels, folds, overviews, patches (§3) |
+| `02_overview_model` | 5-fold overview model, size choice, calibration, learning curve, Grad-CAM |
+| `03_cell_detector` | ResNet-18 vs. scratch, toolkit ablations, thresholds, error gallery, OOF scores |
+| `04_yolo_detector` (tier 2) | Tiled YOLO, AP, cell scores |
+| `05_environment_baselines` | Env tests, baselines on validation, battery levels |
+| `06_rl_training` | PPO + REINFORCE tuning, 3 seeds, curves |
+| `07_final_test` | Lockbox: every final model once on test, tables, CIs, Wilcoxon |
+| `08_explain_findability` | Grad-CAM, SAM masks, RQ5 analysis |
+| `09_demo` | Gradio app + GIFs |
+
+Each notebook ends with a "What we tried → what we changed" table copied from `results/runs.csv`. Week-1 notebooks (`01_overview_gate`, `02_overview_sweep`) move to `notebooks/archive/`.
+
+---
+
+## 10. Schedule (≈ 11 h/week)
 
 ### Week 1 (2–8 Nov): Data and the go/no-go gate
-- [ ] Private GitHub repo, Colab setup notebook (1.5 h)
-- [x] `scripts/download_data.py`: HERIDAL zip + md5; VOC parsing; EDA (people per image, box sizes, empty images) (2 h)
-- [ ] Tiling, patch dataset, overview images, train/val split by image (2 h)
-- [x] **Gate check:** overview-only classifier for "cell has person", val ROC-AUC (2 h)
-- [x] Overview-resolution sweep + site-held-out leakage check; choose overview size (1 h)
-- [ ] **Gate decision Sun 8 Nov:** AUC ≥ 0.65 → go; else fallback (§7) (0.5 h)
-- [ ] Report: Data section draft (1 h)
+- [x] Repo, Colab setup, download script, VOC parsing, EDA
+- [x] Gate check + overview-resolution sweep + leakage diagnostics
+- [ ] `01_data_cleaning_preprocessing` incl. near-duplicate check (3 h)
+- [ ] `folds.json` (site-grouped 5-fold), metrics module (within-image AUC, per-image recall@k, cluster bootstrap), run registry (2 h)
+- [ ] Overview model v2 with early stopping + augmentation, 5-fold at 128×96 and 192×144 → final size (2 h)
 
-### Week 2 (9–15 Nov): CNN detector
-- [ ] Dataset/DataLoader with augmentation + class weights (1.5 h)
-- [ ] ResNet-18 fine-tune + scratch CNN on Colab, seed 0 (3 h)
-- [ ] Threshold at 5% FPR; PR curves; error gallery (2 h)
-- [ ] Precompute detector scores + overview features for all cells (1 h)
-- [ ] Report: DL method + detector results (1.5 h)
+### Week 2 (9–15 Nov): Cell detector
+- [ ] Cell-patch dataset, label-rule experiment (2 h)
+- [ ] ResNet-18 vs. scratch, 5-fold, focal vs. weighted, hard negatives (5 h)
+- [ ] Calibration, 5 % FPR threshold, error gallery, learning curve (2 h)
+- [ ] Out-of-fold scores for all train cells; Grad-CAM on overview model (2 h)
 
-### Week 3 (16–22 Nov): Environment and baselines
-- [ ] `env.py` with action mask, battery budget (visits + distance), launch corner, reward + tests (3 h)
-- [ ] Baselines + `evaluate.py` (3 h)
-- [ ] Baseline numbers on val; sanity order oracle > greedy > lawnmower ≈ random (1 h)
-- [ ] `render.py`: path-over-photo GIFs (2 h)
+### Week 3 (16–22 Nov): Environment, baselines, YOLO
+- [ ] `env.py` (battery, mask, belief map, uncertainty) + tests (4 h)
+- [ ] 6 baselines + `evaluate.py`; battery levels on validation (2 h)
+- [ ] Tier 2: tiled YOLO + AP + cell scores (5 h)
 
-### Week 4 (23–29 Nov): RL agents
-- [ ] MaskablePPO; tune lr + entropy on val (3 h)
-- [ ] REINFORCE, same policy net (3 h)
-- [ ] Final training: 3 seeds × 2 algorithms × 2 detectors (1 h active)
-- [ ] Report: RL method (2 h)
+### Week 4 (23–29 Nov): RL
+- [ ] MaskablePPO tuning on fold 0 (4 h)
+- [ ] REINFORCE, same network (3 h)
+- [ ] Final: 3 seeds × 2 algorithms; E6 belief on/off (2 h active)
+- [ ] Report: methods (2 h)
 
-### Week 5 (30 Nov–6 Dec): Evaluation and demo
-- [ ] Test runs E1–E5, tables, Wilcoxon (3 h)
-- [ ] Heatmaps + animations (E6) (2 h)
-- [ ] Gradio demo: RL vs lawnmower side by side (2 h)
-- [ ] Report: results + discussion (3 h)
+### Week 5 (30 Nov–6 Dec): Lockbox test and extras
+- [ ] `07_final_test`: E1–E6, tables, CIs, Wilcoxon (3 h)
+- [ ] Tier 2: SAM masks + findability (E8) (4 h)
+- [ ] GIFs + Gradio demo (3 h)
+- [ ] Report: results (2 h)
 
-### Week 6 (7–13 Dec): Buffer
-- [ ] Intro, related work, conclusion, abstract; proofread (3 h)
-- [ ] Slides + backup video (2 h)
-- [ ] Rerun broken runs; README; final commit (2 h)
-- [ ] Rehearse 2× (1 h)
+### Week 6 (7–13 Dec): Report and presentation
+- [ ] Discussion, limitations, abstract, proofreading (4 h)
+- [ ] Slides + demo video, rehearse twice (4 h)
+- [ ] README with full reproduction steps; final commit (2 h)
 
 ---
 
-## 7. Risks and fallbacks
+## 11. Risks and fallbacks
 
 | Risk | Early sign | Fallback |
 |---|---|---|
-| No terrain signal in overview | Gate AUC < 0.65 | Multi-scale "zoom" action, or WiSARD thermal |
-| Sparse reward | Many 0–1 person images | Stitch 2×2 photos; drop empty images from training episodes |
-| RL ≈ greedy | Val ANT within noise | Valid finding; analyse adaptation after misses + travel cost |
-| Detector false alarms | Precision < 0.3 | Report as RQ3; stretch: "confirm" re-inspection action |
-| PPO unstable | Flat/collapsing returns | Lower lr, more entropy, check mask; REINFORCE as second method |
-| Overfitting (~1.3k photos) | Train ANT ≫ val ANT | 8× augmentation, frozen encoder, early stop |
-| Colab dies | Disconnects | Only week 2 needs GPU; checkpoints to Drive; Kaggle backup |
-| Falling behind | < 70% of week done | Cut list |
+| Near-duplicates between train and test | Hash check in `01` | Report it; drop duplicated test images or evaluate on unseen-site test images separately |
+| Overfitting (~1.3k photos, 13 sites) | Train–val gap grows; fold std large | §5 toolkit; frozen backbone; ensemble |
+| Folds unbalanced (ZRI crowds) | Fold metrics swing | Per-image metrics; report per-fold table |
+| RL ≈ greedy-posterior | Val people-found within noise | Valid finding; analyse adaptation after misses and route efficiency |
+| Detector false alarms | Precision < 0.3 at 5 % FPR | Hard negatives; belief map absorbs false alarms; report as RQ3 |
+| PPO unstable | Flat or collapsing returns | Lower lr, more entropy, check mask; REINFORCE |
+| YOLO setup eats time | > 3 h without a trained model | Drop tier 2 YOLO |
+| Colab limits | Disconnects, GPU quota | Checkpoints to Drive; Kaggle (30 GPU h/week) |
+| Falling behind | < 70 % of a week done | Cut list |
 
-**Cut order:** E5 visit-count ablation → Gradio demo (keep GIFs) → REINFORCE → scratch CNN → budgets 8/16. **Never cut:** CNN detector, PPO, battery budget, the baselines, 3 seeds, test table, animations.
+**Cut order:** tier 3 → SAM/findability → YOLO → Gradio (keep GIFs) → E5 → REINFORCE → scratch CNN. **Never cut:** lockbox test, 5-fold CV, early stopping, ensemble detector, PPO, battery budget, all baselines, 3 seeds, CIs, data notebook, animations.
 
 ---
 
-## 8. Folder structure
+## 12. Folder structure
 
 ```
 drone-sar-rl/
 ├── PLAN.md  README.md  requirements.txt  pyproject.toml  .gitignore
-├── configs/                 # detector.yaml, ppo.yaml, reinforce.yaml
+├── configs/                 # overview.yaml, detector.yaml, yolo.yaml, ppo.yaml, reinforce.yaml
 ├── data/raw/                # HERIDAL zip + extracted (gitignored)
-├── data/processed/          # tiles, cached features .npz (gitignored); splits.json (committed)
+├── data/processed/          # overviews, patches, features (gitignored); splits.json, folds.json (committed)
 ├── src/sar/
-│   ├── data.py              # VOC parsing, tiling, overview, splits
+│   ├── data.py              # VOC parsing, labels, overview, patches, splits, folds
+│   ├── metrics.py           # within-image AUC, per-image recall@k, ECE, cluster bootstrap
+│   ├── overview.py          # overview FCN, training loop, calibration
 │   ├── detector.py          # ResNet-18 / scratch CNN, training, thresholding
-│   ├── features.py          # precompute detector scores + overview features
-│   ├── env.py               # Gymnasium SearchEnv with action mask
-│   ├── baselines.py         # random, lawnmower, greedy-overview, oracle
+│   ├── features.py          # out-of-fold scores, ensemble, uncertainty
+│   ├── belief.py            # Bayesian belief map
+│   ├── env.py               # Gymnasium SearchEnv (battery, mask)
+│   ├── baselines.py         # random, lawnmower, centre-first, greedy x3, oracle
 │   ├── agents.py            # MaskablePPO setup, REINFORCE
-│   ├── evaluate.py          # ANT, recall, steps-to-first, stats tests
+│   ├── evaluate.py          # episode metrics, stats tests
+│   ├── registry.py          # results/runs.csv logging
 │   └── render.py            # path-over-photo GIFs
-├── scripts/  notebooks/  tests/  results/  figures/  demo/  report/
+├── scripts/  notebooks/ (+ archive/)  tests/  results/  figures/  demo/  report/
 ```
