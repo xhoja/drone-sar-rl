@@ -1,6 +1,6 @@
 # PLAN: Can a Drone Learn Where to Look? Deep RL for Drone Search-and-Rescue
 
-*Last updated: 2026-10-30. Schedule: Mon 2 Nov – Sun 13 Dec 2026 (5 work weeks + 1 buffer week). Presentation in the week of 14 Dec 2026. Budget: about 10–12 h/week, one person.*
+*Last updated: 2026-11-03. Schedule: Mon 2 Nov – Sun 13 Dec 2026 (5 work weeks + 1 buffer week). Presentation in the week of 14 Dec 2026. Budget: about 10–12 h/week, one person.*
 
 Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
 
@@ -16,6 +16,10 @@ Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK
 | RL part | MaskablePPO (sb3-contrib) + hand-written REINFORCE (VAS-style) | 2026-10-30 |
 | Compute trick | Precompute detector scores + overview features once on GPU; env is pure numpy, RL on CPU | 2026-10-30 |
 | Seeds | Dev: seed 0. Final: seeds {0, 1, 2} for every learned model | 2026-10-30 |
+| Google Earth / satellite data | Rejected: 30–60 cm/px makes a person 1–3 px, no labels, ToS bans datasets. OSM/land-cover search prior = future work only | 2026-11-02 |
+| Train/val split | 85/15 by **blocks of 20 consecutive frames** (site + flight + block), seed 42, not by single image: neighbouring frames of one flight may overlap | 2026-11-02 |
+| Unlabelled images | 37 train JPEGs without XML (`train_MED_1001`–`1036`, `train_BRK_2052`) excluded; image lists = `ImageSets/Main/trainval.txt` + `test.txt` | 2026-11-02 |
+| Data storage on Colab | Only the zip on Drive (free Drive is 15 GB); extract to `/content/data/raw` each session | 2026-11-02 |
 
 **Open items to confirm with the professor:** topic change approval, report format and page limit, presentation length, code submission.
 
@@ -47,7 +51,9 @@ Contribution: VAS-style active search on real wilderness SAR imagery, with a tra
 ## 3. Data
 
 - HERIDAL: 4000×3000 px, 40–65 m altitude, Croatia/BiH; 1,583 train + 101 test images (test: 337 people). One 8.3 GB zip, md5 `c2b625ae986898a870b9d8a907aefe45`, PASCAL VOC.
-- Test set (101) untouched until final runs. Train split 85/15 train/val **by image**, seed 42; record in `data/processed/splits.json`.
+- Usable (EDA 2026-11-02, `results/eda/eda.json`): train 1,546 images (561 with no person), 2,892 people; test 101 images, all with people, 337 people. 4 test sites never appear in train (BLI, CAB, GRO, MOB).
+- People are small and sparse: median box long side 72 px; 3.0% of all train cells hold a person (4.8% in images with people, about 2 of 48 cells); 21% of boxes cross a cell border. People cluster toward the image centre, so a **centre-first** heuristic baseline is needed to keep the RL comparison fair.
+- Test set (101) untouched until final runs. Train split 85/15 by blocks of 20 consecutive frames, seed 42 → train 1,298 / val 248 images, in `data/processed/splits.json` (`scripts/make_splits.py`).
 - Derived: 8×6 grid of 500×500 px cells (label = person box centre in cell); overview = photo downscaled to ~256×192; 8× flip/rotation augmentation for episodes.
 
 ---
@@ -86,7 +92,7 @@ Metrics: ANT (people found), recall, steps to first find, zero-find rate; detect
 
 ### Week 1 (2–8 Nov): Data and the go/no-go gate
 - [ ] Private GitHub repo, Colab setup notebook (1.5 h)
-- [ ] `scripts/download_data.py`: HERIDAL zip + md5; VOC parsing; EDA (people per image, box sizes, empty images) (2 h)
+- [x] `scripts/download_data.py`: HERIDAL zip + md5; VOC parsing; EDA (people per image, box sizes, empty images) (2 h)
 - [ ] Tiling, patch dataset, overview images, train/val split by image (2 h)
 - [ ] **Gate check:** overview-only classifier for "cell has person", val ROC-AUC (2 h)
 - [ ] **Gate decision Sun 8 Nov:** AUC ≥ 0.65 → go; else fallback (§7) (0.5 h)

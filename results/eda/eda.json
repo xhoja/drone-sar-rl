@@ -1,0 +1,143 @@
+{
+ "train": {
+  "images": 1546,
+  "images_with_people": 985,
+  "images_empty": 561,
+  "people": 2892,
+  "people_per_image_nonempty": {
+   "min": 1.0,
+   "p05": 1.0,
+   "median": 2.0,
+   "p95": 11.0,
+   "max": 35.0
+  },
+  "box_width_px": {
+   "min": 19.0,
+   "p05": 35.0,
+   "median": 60.0,
+   "p95": 106.0,
+   "max": 162.0
+  },
+  "box_height_px": {
+   "min": 20.0,
+   "p05": 34.55000000000001,
+   "median": 60.0,
+   "p95": 112.0,
+   "max": 190.0
+  },
+  "box_long_side_px": {
+   "min": 27.0,
+   "p05": 41.0,
+   "median": 71.5,
+   "p95": 125.0,
+   "max": 190.0
+  },
+  "image_sizes": {
+   "4000x3000": 1546
+  },
+  "grid": "8x6",
+  "cell_px": [
+   500.0,
+   500.0
+  ],
+  "positive_cell_fraction_all_images": 0.030495364381198792,
+  "positive_cell_fraction_nonempty_images": 0.04786379018612521,
+  "positive_cells_per_nonempty_image": {
+   "min": 1.0,
+   "p05": 1.0,
+   "median": 2.0,
+   "p95": 7.0,
+   "max": 20.0
+  },
+  "people_per_positive_cell_mean": 1.2779496243923996,
+  "boxes_crossing_cell_border_frac": 0.20608575380359612,
+  "sites": {
+   "BLA": 13,
+   "BRA": 72,
+   "BRK": 155,
+   "BRS": 66,
+   "CAP": 62,
+   "GOR": 221,
+   "JAS": 186,
+   "MED": 140,
+   "RAK": 80,
+   "SB": 40,
+   "TRS": 49,
+   "VRD": 340,
+   "ZRI": 122
+  }
+ },
+ "test": {
+  "images": 101,
+  "images_with_people": 101,
+  "images_empty": 0,
+  "people": 337,
+  "people_per_image_nonempty": {
+   "min": 1.0,
+   "p05": 1.0,
+   "median": 2.0,
+   "p95": 8.0,
+   "max": 18.0
+  },
+  "box_width_px": {
+   "min": 25.0,
+   "p05": 34.0,
+   "median": 55.0,
+   "p95": 96.0,
+   "max": 121.0
+  },
+  "box_height_px": {
+   "min": 27.0,
+   "p05": 35.0,
+   "median": 54.0,
+   "p95": 98.0,
+   "max": 138.0
+  },
+  "box_long_side_px": {
+   "min": 31.0,
+   "p05": 40.8,
+   "median": 66.0,
+   "p95": 109.0,
+   "max": 138.0
+  },
+  "image_sizes": {
+   "4000x3000": 101
+  },
+  "grid": "8x6",
+  "cell_px": [
+   500.0,
+   500.0
+  ],
+  "positive_cell_fraction_all_images": 0.056518151815181515,
+  "positive_cell_fraction_nonempty_images": 0.056518151815181515,
+  "positive_cells_per_nonempty_image": {
+   "min": 1.0,
+   "p05": 1.0,
+   "median": 2.0,
+   "p95": 7.0,
+   "max": 15.0
+  },
+  "people_per_positive_cell_mean": 1.22992700729927,
+  "boxes_crossing_cell_border_frac": 0.22255192878338279,
+  "sites": {
+   "BLI": 9,
+   "BRA": 12,
+   "BRK": 12,
+   "BRS": 11,
+   "CAB": 8,
+   "CAP": 6,
+   "GRO": 10,
+   "MED": 6,
+   "MOB": 5,
+   "SB": 10,
+   "TRS": 6,
+   "ZRI": 6
+  }
+ },
+ "test_only_sites": [
+  "BLI",
+  "CAB",
+  "GRO",
+  "MOB"
+ ]
+}
