@@ -31,7 +31,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 from sar import metrics as M  # noqa: E402
-from sar.detector import DetectorConfig, config_dict, predict_logits, threshold_at_fpr, train_fold  # noqa: E402
+from sar.detector import DetectorConfig, config_dict, make_model, predict_logits, threshold_at_fpr, train_fold  # noqa: E402
 from sar.overview import fit_platt, sigmoid  # noqa: E402
 from sar.registry import log_run  # noqa: E402
 
@@ -64,7 +64,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-tta", action="store_true")
     ap.add_argument("--data", type=Path, default=REPO / "data" / "processed")
-    ap.add_argument("--ckpt-dir", type=Path, default=None)
+    ap.add_argument("--ckpt-dir", type=Path, default=None,
+                    help="Drive folder: fold checkpoints + finished-fold results; reruns resume from it")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "detector")
     args = ap.parse_args()
 
@@ -101,7 +102,28 @@ def main() -> None:
         te = np.where(fold == outer)[0]
         print(f"  outer fold {outer}: train {len(tr)} cells ({int((target[tr] > 0).sum())} pos) | "
               f"early-stop on fold {inner} subsample ({len(inn_sub)}) | evaluate fold {outer} ({len(te)})")
-        model, hist = train_fold(paths[tr], target[tr], paths[inn_sub], y_eval[inn_sub], cfg, device)
+        work = args.ckpt_dir / args.tag if args.ckpt_dir is not None else None
+        done_json = work / f"fold{outer}.json" if work else None
+        if done_json is not None and done_json.exists() and (work / f"fold{outer}_oof.npy").exists():
+            # resume: this fold finished in an earlier session
+            rec = json.loads(done_json.read_text())
+            oof[te] = np.load(work / f"fold{outer}_oof.npy")
+            folds.append(rec)
+            print(f"  -> fold {outer}: restored from {done_json} (AP {rec['ap']:.3f})")
+            continue
+        ck_path = work / f"fold{outer}.pt" if work else None
+        if ck_path is not None and ck_path.exists():
+            # resume: trained in an earlier session, predictions not saved yet -> reuse the checkpoint
+            ck = torch.load(ck_path, map_location=device)
+            model = make_model(cfg, pretrained=False).to(device)
+            model.load_state_dict(ck["state_dict"])
+            hist = ck.get("history", [])
+            print(f"  reusing checkpoint {ck_path} ({len(hist)} epochs of history)")
+        else:
+            model, hist = train_fold(paths[tr], target[tr], paths[inn_sub], y_eval[inn_sub], cfg, device)
+            if ck_path is not None:
+                ck_path.parent.mkdir(parents=True, exist_ok=True)
+                torch.save({"state_dict": model.state_dict(), "config": config_dict(cfg), "history": hist}, ck_path)
         z_inner = predict_logits(model, paths[inn_sub], device, cfg.input_size, workers=cfg.workers, tta=not args.no_tta)
         thr = threshold_at_fpr(z_inner[y_eval[inn_sub] == 0], 0.05)
         oof[te] = predict_logits(model, paths[te], device, cfg.input_size, workers=cfg.workers, tta=not args.no_tta)
@@ -109,14 +131,13 @@ def main() -> None:
         zi = oof[te].reshape(-1, ROWS, COLS)
         sm = M.search_metrics(zi, cells.centre.values[te].reshape(-1, ROWS, COLS))
         folds.append({"outer": outer, "inner": inner, "threshold": thr, "epochs_run": len(hist),
-                      "best_epoch": int(max(hist, key=lambda h: h["inner_ap"])["epoch"]),
+                      "best_epoch": int(max(hist, key=lambda h: h["inner_ap"])["epoch"]) if hist else None,
                       **cm, **{f"search_{k}": v for k, v in sm.items()}, "history": hist})
         print(f"  -> fold {outer}: AP {cm['ap']:.3f}  ROC-AUC {cm['roc_auc']:.3f}  recall@5%FPR {cm['recall_at_thr']:.3f}  "
               f"precision {cm['precision_at_thr']:.3f}  within-image AUC {sm['within_image_auc']:.3f}")
-        if args.ckpt_dir is not None:
-            d = args.ckpt_dir / args.tag
-            d.mkdir(parents=True, exist_ok=True)
-            torch.save({"state_dict": model.state_dict(), "config": config_dict(cfg), "threshold": thr}, d / f"fold{outer}.pt")
+        if work is not None:
+            np.save(work / f"fold{outer}_oof.npy", oof[te])
+            done_json.write_text(json.dumps(folds[-1], default=float) + "\n")
         del model
         if device.type == "cuda":
             torch.cuda.empty_cache()
@@ -150,7 +171,7 @@ def main() -> None:
              "hard_negatives": cfg.hard_negatives, "seed": args.seed,
              "ap_mean": s["ap"][0], "ap_std": s["ap"][1], "recall_at_5fpr_mean": s["recall_at_thr"][0],
              "precision_at_5fpr_mean": s["precision_at_thr"][0], "within_auc_mean": s["search_within_image_auc"][0],
-             "mean_best_epoch": float(np.mean([f["best_epoch"] for f in folds])),
+             "mean_best_epoch": float(np.mean([f["best_epoch"] for f in folds if f["best_epoch"] is not None] or [np.nan])),
              "ece_after": result["calibration"]["ece_after"], "minutes": result["minutes"]})
     print(f"\n[{args.tag}] mean ± std over 5 outer folds (target: overlap25)")
     for k in keys:
