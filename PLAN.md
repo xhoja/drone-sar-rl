@@ -23,7 +23,7 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Unlabelled images | 37 train JPEGs without XML (`train_MED_1001`–`1036`, `train_BRK_2052`) excluded; image lists = `ImageSets/Main/trainval.txt` + `test.txt` | 2026-11-02 |
 | Week-1 gate | **PASS** (2026-11-03, seed 0, val, final epoch): overview-only ResNet-18 FCN cell AUC 0.860 at 256×192, 0.970 at 512×384; centre prior 0.662, random 0.506. People found in top-8 cells: 80% / 96% vs prior 35%. Overview resolution is now a design choice, see open item | 2026-11-03 |
 | Overview too informative | At 512×384 greedy-overview already finds 96% of people in 8 cells, leaving RL no room. Overview resolution becomes a deliberate setting (= flight altitude): sweep 128×96 … 512×384 with a fixed 512×384 model input, block and site-held-out splits; pick the size where greedy finds about 60–70% at the smallest budget | 2026-11-03 |
-| Overview size | **128×96** (upsampled to a 512×384 model input). Sweep 2026-11-03 (seed 0, `results/gate_sweep/`, `figures/gate/sweep.png`): site-held-out val AUC 0.812, greedy finds 68% of people in 8 cells (target 60–70%); 192×144: 0.900 / 81%; 512×384: 0.921 / 85%. Block split is 0.05–0.10 AUC higher at every size (neighbour-frame leakage and/or seen sites), so site-held-out numbers are the honest ones | 2026-11-03 |
+| Overview size | **128×96** (upsampled to a 512×384 model input). Sweep 2026-11-03 (seed 0, `archive/week1/results/gate_sweep/`, `archive/week1/figures/sweep.png`): site-held-out val AUC 0.812, greedy finds 68% of people in 8 cells (target 60–70%); 192×144: 0.900 / 81%; 512×384: 0.921 / 85%. Block split is 0.05–0.10 AUC higher at every size (neighbour-frame leakage and/or seen sites), so site-held-out numbers are the honest ones | 2026-11-03 |
 | Travel cost | **Core, not optional.** Budget = battery: each visit costs 1 + flight distance from the previous cell; drone starts at a launch corner. Visit order then matters, which greedy-by-score ignores. Visit-count budget kept only as an ablation (E5) | 2026-11-03 |
 | Extra baselines | Centre-first (EDA: people cluster mid-frame) and greedy-with-distance (score − λ·distance, λ tuned on val) so RL is compared with the strongest simple heuristics | 2026-11-03 |
 | Data storage on Colab | Only the zip on Drive (free Drive is 15 GB); extract to `/content/data/raw` each session | 2026-11-02 |
@@ -31,7 +31,7 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Out-of-fold features for RL | Detector and overview scores fed to RL for a training image must come from the fold model that did **not** train on that image (out-of-fold predictions). Otherwise RL learns to trust over-confident scores and collapses on test | 2026-11-03 (proposed) |
 | Final supervised models | 5-fold ensemble (mean of fold models) + flip test-time augmentation; ensemble spread doubles as an uncertainty estimate | 2026-11-03 (proposed) |
 | Extras ("wow" tiers) | Tier 1: calibrated belief map, Grad-CAM, learning curves, Gradio demo. Tier 2: tiled YOLO person detector with AP vs. literature; SAM box-prompted person masks + "what makes a person findable from altitude" analysis. Tier 3: altitude/zoom action. See §7 | 2026-11-03 (proposed) |
-| Notebooks | One executed notebook per stage (outputs kept), each ending with a "what we tried / what we changed" log. Week-1 gate notebooks move to `notebooks/archive/` | 2026-11-03 (proposed) |
+| Notebooks | One executed notebook per stage (outputs kept), each ending with a "what we tried / what we changed" log. Week-1 gate notebooks, scripts and results moved to `archive/week1/` | 2026-11-03 (proposed) |
 
 **Pending (decided by experiments in week 1–2, not by taste):** cell label rule (centre vs ≥25 % overlap vs soft area), overview size (128×96 vs 192×144 after regularisation), share of empty images in RL training.
 
@@ -172,7 +172,7 @@ SAM masks are generated from the ground-truth boxes (no mask labels exist), chec
 | `08_explain_findability` | Grad-CAM, SAM masks, RQ5 analysis |
 | `09_demo` | Gradio app + GIFs |
 
-Each notebook ends with a "What we tried → what we changed" table copied from `results/runs.csv`. Week-1 notebooks (`01_overview_gate`, `02_overview_sweep`) move to `notebooks/archive/`.
+Each notebook ends with a "What we tried → what we changed" table copied from `results/runs.csv`. Week-1 notebooks (`week1_overview_gate`, `week1_overview_sweep`) and their scripts/results are in `archive/week1/`.
 
 ---
 
@@ -254,5 +254,6 @@ drone-sar-rl/
 │   ├── evaluate.py          # episode metrics, stats tests
 │   ├── registry.py          # results/runs.csv logging
 │   └── render.py            # path-over-photo GIFs
-├── scripts/  notebooks/ (+ archive/)  tests/  results/  figures/  demo/  report/
+├── scripts/  notebooks/  tests/  results/  figures/  demo/  report/
+└── archive/                 # superseded versions (week-1 gate/sweep), see archive/README.md
 ```
