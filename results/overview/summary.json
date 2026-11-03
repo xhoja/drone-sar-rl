@@ -1,0 +1,18 @@
+{
+ "source": "notebooks/02_overview_model.ipynb executed 2026-11-03 on a T4; numbers transcribed from its printed output (per-run metrics.json files were on the temporary Colab disk; OOF predictions are rebuilt from the Drive checkpoints by scripts/predict_overview_oof.py)",
+ "mean_std_over_folds": {
+  "naive_128": {"within_image_auc": [0.705, 0.017], "recall_at_8": [0.486, 0.010], "recall_at_12": [0.560, 0.014], "recall_at_16": [0.618, 0.015], "pooled_auc": [0.704, 0.029], "ece_after": 0.001, "mean_best_epoch": 15.0, "minutes": 9.2},
+  "reg_128": {"within_image_auc": [0.820, 0.038], "recall_at_8": [0.676, 0.068], "recall_at_12": [0.736, 0.060], "recall_at_16": [0.774, 0.056], "pooled_auc": [0.818, 0.041], "ece_before": 0.474, "ece_after": 0.004, "mean_best_epoch": 8.8, "minutes": 8.4},
+  "reg_192": {"within_image_auc": [0.878, 0.044], "recall_at_8": [0.771, 0.077], "recall_at_12": [0.818, 0.064], "recall_at_16": [0.857, 0.055], "pooled_auc": [0.879, 0.047], "ece_before": 0.472, "ece_after": 0.005, "mean_best_epoch": 7.0, "minutes": 7.4},
+  "lc25_128": {"within_image_auc": [0.726, 0.038], "recall_at_8": [0.494, 0.044], "pooled_auc": [0.728, 0.038]},
+  "lc50_128": {"within_image_auc": [0.782, 0.027], "recall_at_8": [0.588, 0.059], "pooled_auc": [0.771, 0.038]},
+  "centre_prior": {"within_image_auc": [0.627, 0.058], "recall_at_8": [0.268, 0.076], "recall_at_12": [0.402, 0.119], "recall_at_16": [0.487, 0.105], "pooled_auc": [0.627, 0.057]},
+  "random": {"within_image_auc": [0.502, 0.013], "recall_at_8": [0.156, 0.016], "recall_at_12": [0.241, 0.022], "recall_at_16": [0.322, 0.025], "pooled_auc": [0.501, 0.014]}
+ },
+ "pooled_oof_ci95": {
+  "naive_128": {"recall_at_8": [0.486, 0.459, 0.512], "within_image_auc": [0.704, 0.687, 0.720]},
+  "reg_128": {"recall_at_8": [0.676, 0.653, 0.700], "within_image_auc": [0.820, 0.805, 0.834]},
+  "reg_192": {"recall_at_8": [0.765, 0.743, 0.786], "within_image_auc": [0.876, 0.865, 0.888]}
+ },
+ "test_overlap": {"duplicated": 75, "box_matches": 64, "hash_matches": 75, "clean_photos": 26, "clean_people": 156}
+}

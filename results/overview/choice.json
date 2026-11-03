@@ -1,0 +1,7 @@
+{
+ "overview": "128x96",
+ "tag": "reg_128",
+ "criterion": "recall@8 closest to 0.675 (band (0.6, 0.75))",
+ "recall_at_8": {"128x96": 0.676, "192x144": 0.771},
+ "source": "notebooks/02_overview_model.ipynb, executed 2026-11-03 (transcribed: Colab disk not persisted)"
+}
