@@ -102,3 +102,15 @@ def test_make_splits_deterministic_disjoint_and_block_pure():
     train_blocks = {block_id(i) for i in a["train"]}
     assert not train_blocks & {block_id(i) for i in a["val"]}
     assert make_splits(anns, seed=1) != a
+
+
+def test_make_overview_size_and_dtype(tmp_path):
+    from PIL import Image
+
+    from sar.data import make_overview
+
+    p = tmp_path / "x.jpg"
+    Image.new("RGB", (4000, 3000), (10, 200, 30)).save(p, quality=90)
+    ov = make_overview(p, (256, 192))
+    assert ov.shape == (192, 256, 3) and ov.dtype == np.uint8
+    assert abs(int(ov[..., 1].mean()) - 200) < 5

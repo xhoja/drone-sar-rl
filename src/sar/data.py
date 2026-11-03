@@ -137,6 +137,27 @@ def cell_counts(
     return counts
 
 
+def image_path(root: str | Path, image_id: str) -> Path:
+    root = Path(root)
+    if (root / DATASET_DIR).is_dir():
+        root = root / DATASET_DIR
+    return root / "JPEGImages" / f"{image_id}.jpg"
+
+
+def make_overview(jpg_path: str | Path, size: tuple[int, int] = (512, 384)) -> np.ndarray:
+    """Downscaled whole photo, (H, W, 3) uint8: what the drone sees from altitude.
+
+    Uses JPEG draft mode (DCT-domain downscale) to decode 4000x3000 photos about 4x faster,
+    then a Lanczos resize to the exact size. size is (width, height), keeping the 4:3 ratio.
+    """
+    from PIL import Image
+
+    with Image.open(jpg_path) as im:
+        im.draft("RGB", (size[0] * 2, size[1] * 2))  # decode at >= 2x target, never below it
+        im = im.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+        return np.asarray(im, dtype=np.uint8)
+
+
 def block_id(image_id: str, block_size: int = 20) -> str:
     """Group key for splitting: site + flight (thousands digit) + block of consecutive frames."""
     _, site, num = image_id.split("_")
