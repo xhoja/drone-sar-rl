@@ -100,14 +100,29 @@ def cmd_fold(args):
         print(f"[fold {k}] train {len(tr)} tiles ({int((tr.n_boxes > 0).sum())} with people) | "
               f"early-stop on fold {inner}: {len(va)} tiles")
         t0 = time.time()
-        model = YOLO(args.model)
-        model.train(data=str(yaml), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch, patience=args.patience,
-                    project=str(args.tiles / "runs"), name=f"{args.tag}_fold{k}", exist_ok=True, single_cls=True,
-                    fliplr=0.5, flipud=0.5, degrees=0.0, mosaic=1.0, cos_lr=True, seed=args.seed, workers=args.workers,
-                    plots=False, verbose=False)
-        best = args.tiles / "runs" / f"{args.tag}_fold{k}" / "weights" / "best.pt"
+        run = work / "runs" / f"fold{k}"  # on Drive: last.pt survives a lost session
+        last, best = run / "weights" / "last.pt", run / "weights" / "best.pt"
+        # Ultralytics marks a finished run by stripping the optimizer and setting epoch = -1 in last.pt.
+        # Resuming a finished run would silently START A NEW ONE with default settings, so check first.
+        finished = False
+        if last.exists():
+            import torch
+
+            ck = torch.load(last, map_location="cpu", weights_only=False)
+            finished = ck.get("optimizer") is None or ck.get("epoch", -1) == -1
+            del ck
+        if finished and best.exists():
+            print(f"[fold {k}] training had finished in an earlier session; using {best}")
+        elif last.exists():
+            print(f"[fold {k}] resuming interrupted training from {last}")
+            YOLO(str(last)).train(resume=True)
+        else:
+            YOLO(args.model).train(data=str(yaml), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
+                                   patience=args.patience, project=str(work / "runs"), name=f"fold{k}", exist_ok=True,
+                                   single_cls=True, fliplr=0.5, flipud=0.5, degrees=0.0, mosaic=1.0, cos_lr=True,
+                                   seed=args.seed, workers=args.workers, plots=False, verbose=False)
         shutil.copy(best, ckpt)
-        csv = best.parent.parent / "results.csv"
+        csv = run / "results.csv"
         if csv.exists():
             shutil.copy(csv, work / f"fold{k}_train_log.csv")
         print(f"[fold {k}] trained in {(time.time() - t0) / 60:.1f} min -> {ckpt}")
@@ -120,24 +135,41 @@ def cmd_fold(args):
         return
     anns, fold = training_pool(args.root, args.folds)
     model = YOLO(str(ckpt))
-    ids, boxes, scores, photo = [], [], [], []
-    sel = [n for n, f in enumerate(fold) if f in (k, inner)]
+    partial = work / f"fold{k}_preds_partial.npz"
+    ids, boxes, scores = [], [], []
+    if partial.exists():  # predictions of an interrupted session
+        d = np.load(partial)
+        for j, i in enumerate(d["ids"].astype(str)):
+            m = d["photo"] == j
+            ids.append(i)
+            boxes.append(d["boxes"][m])
+            scores.append(d["scores"][m])
+        print(f"[fold {k}] resuming predictions: {len(ids)} photos already done")
+
+    def dump(path):
+        np.savez_compressed(path, ids=np.array(ids), boxes=np.concatenate(boxes) if boxes else np.zeros((0, 4)),
+                            scores=np.concatenate(scores) if scores else np.zeros(0),
+                            photo=np.concatenate([np.full(len(s_), j) for j, s_ in enumerate(scores)]) if scores
+                            else np.zeros(0, int))
+
+    done = set(ids)
+    sel = [n for n, f in enumerate(fold) if f in (k, inner) and anns[n].image_id not in done]
     t0 = time.time()
     for j, n in enumerate(sel):
         a = anns[n]
         with Image.open(image_path(args.root, a.image_id)) as im:
             arr = np.asarray(im.convert("RGB"))
-        b, s = Y.predict_photo(model, arr, imgsz=args.imgsz)
+        b, s_ = Y.predict_photo(model, arr, imgsz=args.imgsz)
         ids.append(a.image_id)
         boxes.append(b)
-        scores.append(s)
-        photo.append(np.full(len(s), j))
+        scores.append(s_)
+        if (j + 1) % 100 == 0:
+            dump(partial)
         if (j + 1) % 50 == 0 or j + 1 == len(sel):
-            sys.stderr.write(f"\r  [fold {k}] predicted {j + 1}/{len(sel)} photos, {time.time() - t0:.0f}s")
+            sys.stderr.write(f"\r  [fold {k}] predicted {len(ids)} photos ({j + 1} this session), {time.time() - t0:.0f}s")
     sys.stderr.write("\n")
-    np.savez_compressed(preds, ids=np.array(ids), boxes=np.concatenate(boxes) if boxes else np.zeros((0, 4)),
-                        scores=np.concatenate(scores) if scores else np.zeros(0),
-                        photo=np.concatenate(photo) if photo else np.zeros(0, int))
+    dump(preds)
+    partial.unlink(missing_ok=True)
     print(f"[fold {k}] wrote {preds}")
 
 
@@ -206,6 +238,10 @@ def cmd_collect(args):
     out.mkdir(parents=True, exist_ok=True)
     (out / "metrics.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
     np.savez_compressed(out / "oof.npz", logits=oof, logits_calibrated=cal, ids=ids, fold=fold, centre=centre, overlap25=y25)
+    final = work / "final"  # Drive copy: notebooks 05-07 recover it without the export zip
+    final.mkdir(parents=True, exist_ok=True)
+    for name in ("metrics.json", "oof.npz"):
+        shutil.copy(out / name, final / name)
     s = summary
     log_run({"stage": "detector", "tag": args.tag, "arch": args.model, "rule": "boxes", "seed": args.seed,
              "ap_mean": s["ap"][0], "ap_std": s["ap"][1], "recall_at_5fpr_mean": s["recall_at_thr"][0],

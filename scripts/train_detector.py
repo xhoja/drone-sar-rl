@@ -166,6 +166,13 @@ def main() -> None:
     np.savez_compressed(out / "oof.npz", logits=oof.reshape(-1, ROWS, COLS), logits_calibrated=cal.reshape(-1, ROWS, COLS),
                         ids=ids, fold=fold[:: ROWS * COLS], centre=cells.centre.values.reshape(-1, ROWS, COLS),
                         overlap25=y_eval.reshape(-1, ROWS, COLS))
+    if args.ckpt_dir is not None:  # a copy on Drive, so notebooks 04-07 can recover it without the export zip
+        import shutil
+
+        final = args.ckpt_dir / args.tag / "final"
+        final.mkdir(parents=True, exist_ok=True)
+        for name in ("metrics.json", "oof.npz"):
+            shutil.copy(out / name, final / name)
     s = summary
     log_run({"stage": "detector", "tag": args.tag, "arch": cfg.arch, "rule": cfg.rule, "loss": cfg.loss,
              "hard_negatives": cfg.hard_negatives, "seed": args.seed,
