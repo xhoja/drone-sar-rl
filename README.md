@@ -32,8 +32,8 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`01_data_cleaning_preprocessing`](notebooks/01_data_cleaning_preprocessing.ipynb) | Audit, cleaning, EDA, cell-label rules, near-duplicates, test contamination, site-grouped folds, overviews, patches, augmentation | executed |
 | [`02_overview_model`](notebooks/02_overview_model.ipynb) | Nested 5-fold overview model, regularisation, size choice, calibration, learning curve, Grad-CAM | executed |
 | [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | written, run pending |
-| `04_yolo_detector` | Tiled YOLO person detector (extension) | planned |
-| `05_environment_baselines` | Search environment with battery budget, six baselines | planned |
+| [`04_yolo_detector`](notebooks/04_yolo_detector.ipynb) | Tiled YOLO11-s person detector, nested 5-fold, box AP50, cell scores in the detector format (extension / backup detector) | written, run after 03 |
+| [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | written, run after 03 |
 | `06_rl_training` | MaskablePPO and REINFORCE | planned |
 | `07_final_test` | One-time evaluation on the locked test set | planned |
 | `08_explain_findability` | Grad-CAM, SAM masks, what makes a person findable | planned |
@@ -64,11 +64,12 @@ pytest
 ## Repository layout
 
 ```
-src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview.py · detector.py · metrics.py · registry.py
+src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview.py · detector.py · yolo.py
+                env.py (search environment, belief map) · baselines.py · metrics.py · registry.py
 scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · test_overlap
-                train_overview · predict_overview_oof · train_detector
+                train_overview · predict_overview_oof · train_detector · train_yolo · build_episodes · run_baselines
 notebooks/      executed notebooks, one per stage
-data/processed/ folds.json, splits.json, test_clean.json (committed); overviews, patches, cells.csv (regenerable)
+data/processed/ folds.json, splits.json, test_clean.json, episodes.npz (committed); overviews, patches, cells.csv (regenerable)
 results/        metrics JSON and runs.csv      figures/   generated figures (data, eda, overview)
 tests/          pytest suite                   archive/   superseded week-1 versions (see archive/README.md)
 ```
