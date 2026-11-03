@@ -201,3 +201,91 @@ def save_splits(path: str | Path, splits: dict[str, list[str]], test_ids: list[s
 
 def load_splits(path: str | Path) -> dict:
     return json.loads(Path(path).read_text())
+
+
+# ---------------------------------------------------------------------------
+# v2: cell labels by rule, site-grouped folds, near-duplicate hashing, cell crops
+# ---------------------------------------------------------------------------
+
+LABEL_RULES = ("centre", "overlap25", "soft")
+
+
+def cell_coverage(
+    boxes: np.ndarray, width: int = IMG_W, height: int = IMG_H, cols: int = GRID_COLS, rows: int = GRID_ROWS
+) -> np.ndarray:
+    """Fraction of each person's box area inside each cell, shape (N, rows, cols); rows sum to 1."""
+    out = np.zeros((len(boxes), rows, cols), dtype=np.float32)
+    cw, ch = width / cols, height / rows
+    for n, (x0, y0, x1, y1) in enumerate(boxes.astype(np.float64)):
+        area = max((x1 - x0) * (y1 - y0), 1e-9)
+        for r in range(int(y0 // ch), min(int((y1 - 1e-9) // ch), rows - 1) + 1):
+            iy = max(0.0, min(y1, (r + 1) * ch) - max(y0, r * ch))
+            for c in range(int(x0 // cw), min(int((x1 - 1e-9) // cw), cols - 1) + 1):
+                ix = max(0.0, min(x1, (c + 1) * cw) - max(x0, c * cw))
+                out[n, r, c] = ix * iy / area
+    return out
+
+
+def cell_labels(boxes: np.ndarray, rule: str = "centre", width: int = IMG_W, height: int = IMG_H) -> np.ndarray:
+    """Per-cell target, shape (rows, cols).
+
+    centre    : people whose box centre is in the cell (int counts)
+    overlap25 : people with >= 25% of their box area in the cell (int counts; a border person can count twice)
+    soft      : summed box-area fraction in the cell, clipped to 1 (float target for soft-label training)
+    """
+    if rule == "centre":
+        return cell_counts(boxes, width, height)
+    cov = cell_coverage(boxes, width, height)
+    if rule == "overlap25":
+        return (cov >= 0.25).sum(axis=0).astype(np.int32)
+    if rule == "soft":
+        return np.clip(cov.sum(axis=0), 0, 1).astype(np.float32)
+    raise ValueError(f"unknown rule {rule!r}; use one of {LABEL_RULES}")
+
+
+def make_site_folds(annotations: list[Annotation], k: int = 5) -> dict[str, int]:
+    """Assign whole sites to k folds, balancing image counts (largest site first to the emptiest fold).
+
+    Deterministic (ties broken by fold index, then site name). Returns {site: fold}.
+    """
+    sizes: dict[str, int] = defaultdict(int)
+    for a in annotations:
+        sizes[a.site] += 1
+    load = [0] * k
+    assign = {}
+    for site in sorted(sizes, key=lambda s: (-sizes[s], s)):
+        f = min(range(k), key=lambda i: (load[i], i))
+        assign[site] = f
+        load[f] += sizes[site]
+    return assign
+
+
+def dhash(image: np.ndarray, hash_size: int = 8) -> np.ndarray:
+    """Difference hash of an RGB uint8 image: (hash_size*hash_size,) bool. Robust to small shifts/brightness."""
+    from PIL import Image
+
+    g = Image.fromarray(image).convert("L").resize((hash_size + 1, hash_size), Image.Resampling.LANCZOS)
+    a = np.asarray(g, dtype=np.int16)
+    return (a[:, 1:] > a[:, :-1]).ravel()
+
+
+def hamming_matrix(hashes: np.ndarray) -> np.ndarray:
+    """Pairwise Hamming distances between bool hashes (N, B) -> (N, N) uint8."""
+    h = hashes.astype(np.uint8)
+    return (h[:, None, :] != h[None, :, :]).sum(axis=2).astype(np.uint8)
+
+
+def crop_cells(jpg_path: str | Path, out_size: int = 256, cols: int = GRID_COLS, rows: int = GRID_ROWS) -> np.ndarray:
+    """Decode the full photo once and return all grid cells resized to out_size: (rows*cols, S, S, 3) uint8, row-major."""
+    from PIL import Image
+
+    with Image.open(jpg_path) as im:
+        im = im.convert("RGB")
+        w, h = im.size
+        cw, ch = w / cols, h / rows
+        cells = []
+        for r in range(rows):
+            for c in range(cols):
+                box = (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
+                cells.append(np.asarray(im.crop(box).resize((out_size, out_size), Image.Resampling.BILINEAR)))
+    return np.stack(cells)

@@ -3,6 +3,7 @@ data/raw/
 data/processed/*
 !data/processed/.gitkeep
 !data/processed/splits.json
+!data/processed/folds.json
 *.gz
 *.zip
 *.jpg
