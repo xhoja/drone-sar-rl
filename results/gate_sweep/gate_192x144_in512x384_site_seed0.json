@@ -1,0 +1,201 @@
+{
+ "input_size": [
+  192,
+  144
+ ],
+ "model_input": [
+  512,
+  384
+ ],
+ "split_mode": "site",
+ "held_out_sites": [
+  "BRK",
+  "MED",
+  "TRS"
+ ],
+ "grid": [
+  6,
+  8
+ ],
+ "epochs": 15,
+ "seed": 0,
+ "pretrained": true,
+ "torch": "2.11.0+cu130",
+ "device": "cuda",
+ "train_images": 1202,
+ "val_images": 344,
+ "train_positive_cell_rate": 0.029360787576261788,
+ "model_final_epoch": {
+  "auc_all_cells": 0.9003389381349441,
+  "auc_images_with_people": 0.8980089974400204,
+  "found_at_8": 0.8069620253164557,
+  "found_at_12": 0.8417721518987342,
+  "found_at_16": 0.8813291139240507
+ },
+ "model_best_epoch": {
+  "epoch": 8,
+  "auc_all_cells": 0.9153145206335355,
+  "auc_images_with_people": 0.9116708871454385,
+  "found_at_8": 0.8322784810126582,
+  "found_at_12": 0.875,
+  "found_at_16": 0.9050632911392406
+ },
+ "centre_prior": {
+  "auc_all_cells": 0.6751556263653237,
+  "auc_images_with_people": 0.6768558862503852,
+  "found_at_8": 0.31170886075949367,
+  "found_at_12": 0.4825949367088608,
+  "found_at_16": 0.5743670886075949
+ },
+ "random": {
+  "auc_all_cells": 0.5155250465548015,
+  "auc_images_with_people": 0.514565773417158,
+  "found_at_8": 0.185126582278481,
+  "found_at_12": 0.2610759493670886,
+  "found_at_16": 0.36550632911392406
+ },
+ "history": [
+  {
+   "epoch": 1,
+   "train_loss": 0.7593444115706965,
+   "auc_all_cells": 0.8693428048318442,
+   "auc_images_with_people": 0.8635485987082693,
+   "found_at_8": 0.7816455696202531,
+   "found_at_12": 0.8560126582278481,
+   "found_at_16": 0.8987341772151899
+  },
+  {
+   "epoch": 2,
+   "train_loss": 0.39629308435563837,
+   "auc_all_cells": 0.9065284972265542,
+   "auc_images_with_people": 0.901051048271982,
+   "found_at_8": 0.8117088607594937,
+   "found_at_12": 0.8560126582278481,
+   "found_at_16": 0.8971518987341772
+  },
+  {
+   "epoch": 3,
+   "train_loss": 0.3033586775701177,
+   "auc_all_cells": 0.8949298395745741,
+   "auc_images_with_people": 0.8906162953949897,
+   "found_at_8": 0.8022151898734177,
+   "found_at_12": 0.8401898734177216,
+   "found_at_16": 0.8734177215189873
+  },
+  {
+   "epoch": 4,
+   "train_loss": 0.23282342751242358,
+   "auc_all_cells": 0.8860437232068064,
+   "auc_images_with_people": 0.8813230003542066,
+   "found_at_8": 0.7943037974683544,
+   "found_at_12": 0.8386075949367089,
+   "found_at_16": 0.8734177215189873
+  },
+  {
+   "epoch": 5,
+   "train_loss": 0.20270568944402226,
+   "auc_all_cells": 0.8999931323882632,
+   "auc_images_with_people": 0.8970320683388362,
+   "found_at_8": 0.7990506329113924,
+   "found_at_12": 0.8449367088607594,
+   "found_at_16": 0.8813291139240507
+  },
+  {
+   "epoch": 6,
+   "train_loss": 0.16045614770193664,
+   "auc_all_cells": 0.9128831325392845,
+   "auc_images_with_people": 0.9095400669502673,
+   "found_at_8": 0.8275316455696202,
+   "found_at_12": 0.8718354430379747,
+   "found_at_16": 0.9113924050632911
+  },
+  {
+   "epoch": 7,
+   "train_loss": 0.14024490832092362,
+   "auc_all_cells": 0.9055695669777889,
+   "auc_images_with_people": 0.9016280644624857,
+   "found_at_8": 0.7927215189873418,
+   "found_at_12": 0.8496835443037974,
+   "found_at_16": 0.8876582278481012
+  },
+  {
+   "epoch": 8,
+   "train_loss": 0.12551538736099213,
+   "auc_all_cells": 0.9153145206335355,
+   "auc_images_with_people": 0.9116708871454385,
+   "found_at_8": 0.8322784810126582,
+   "found_at_12": 0.875,
+   "found_at_16": 0.9050632911392406
+  },
+  {
+   "epoch": 9,
+   "train_loss": 0.0982567235585705,
+   "auc_all_cells": 0.8930515532762974,
+   "auc_images_with_people": 0.8891066435841352,
+   "found_at_8": 0.7863924050632911,
+   "found_at_12": 0.8401898734177216,
+   "found_at_16": 0.8829113924050633
+  },
+  {
+   "epoch": 10,
+   "train_loss": 0.08852104666935723,
+   "auc_all_cells": 0.9053948452345665,
+   "auc_images_with_people": 0.9023915795196551,
+   "found_at_8": 0.8164556962025317,
+   "found_at_12": 0.8575949367088608,
+   "found_at_16": 0.8908227848101266
+  },
+  {
+   "epoch": 11,
+   "train_loss": 0.07914788293312869,
+   "auc_all_cells": 0.9063169020302667,
+   "auc_images_with_people": 0.9028721673188711,
+   "found_at_8": 0.810126582278481,
+   "found_at_12": 0.8607594936708861,
+   "found_at_16": 0.8955696202531646
+  },
+  {
+   "epoch": 12,
+   "train_loss": 0.06475863927439128,
+   "auc_all_cells": 0.9054355217792031,
+   "auc_images_with_people": 0.902469852528847,
+   "found_at_8": 0.810126582278481,
+   "found_at_12": 0.8496835443037974,
+   "found_at_16": 0.8876582278481012
+  },
+  {
+   "epoch": 13,
+   "train_loss": 0.051149109710076086,
+   "auc_all_cells": 0.8994692978622106,
+   "auc_images_with_people": 0.8969386069749729,
+   "found_at_8": 0.8085443037974683,
+   "found_at_12": 0.8465189873417721,
+   "found_at_16": 0.8781645569620253
+  },
+  {
+   "epoch": 14,
+   "train_loss": 0.051708423408575836,
+   "auc_all_cells": 0.8985983898922865,
+   "auc_images_with_people": 0.8962977996948485,
+   "found_at_8": 0.805379746835443,
+   "found_at_12": 0.8449367088607594,
+   "found_at_16": 0.8781645569620253
+  },
+  {
+   "epoch": 15,
+   "train_loss": 0.05124677498569207,
+   "auc_all_cells": 0.9003389381349441,
+   "auc_images_with_people": 0.8980089974400204,
+   "found_at_8": 0.8069620253164557,
+   "found_at_12": 0.8417721518987342,
+   "found_at_16": 0.8813291139240507
+  }
+ ],
+ "gate": {
+  "threshold": 0.65,
+  "model_auc": 0.9003389381349441,
+  "prior_auc": 0.6751556263653237,
+  "pass": true,
+  "beats_prior": true
+ }
+}

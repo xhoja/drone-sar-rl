@@ -21,6 +21,7 @@ Living version with diagrams: <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK
 | Unlabelled images | 37 train JPEGs without XML (`train_MED_1001`–`1036`, `train_BRK_2052`) excluded; image lists = `ImageSets/Main/trainval.txt` + `test.txt` | 2026-11-02 |
 | Week-1 gate | **PASS** (2026-11-03, seed 0, val, final epoch): overview-only ResNet-18 FCN cell AUC 0.860 at 256×192, 0.970 at 512×384; centre prior 0.662, random 0.506. People found in top-8 cells: 80% / 96% vs prior 35%. Overview resolution is now a design choice, see open item | 2026-11-03 |
 | Overview too informative | At 512×384 greedy-overview already finds 96% of people in 8 cells, leaving RL no room. Overview resolution becomes a deliberate setting (= flight altitude): sweep 128×96 … 512×384 with a fixed 512×384 model input, block and site-held-out splits; pick the size where greedy finds about 60–70% at the smallest budget | 2026-11-03 |
+| Overview size | **128×96** (upsampled to a 512×384 model input). Sweep 2026-11-03 (seed 0, `results/gate_sweep/`, `figures/gate/sweep.png`): site-held-out val AUC 0.812, greedy finds 68% of people in 8 cells (target 60–70%); 192×144: 0.900 / 81%; 512×384: 0.921 / 85%. Block split is 0.05–0.10 AUC higher at every size (neighbour-frame leakage and/or seen sites), so site-held-out numbers are the honest ones | 2026-11-03 |
 | Travel cost | **Core, not optional.** Budget = battery: each visit costs 1 + flight distance from the previous cell; drone starts at a launch corner. Visit order then matters, which greedy-by-score ignores. Visit-count budget kept only as an ablation (E5) | 2026-11-03 |
 | Extra baselines | Centre-first (EDA: people cluster mid-frame) and greedy-with-distance (score − λ·distance, λ tuned on val) so RL is compared with the strongest simple heuristics | 2026-11-03 |
 | Data storage on Colab | Only the zip on Drive (free Drive is 15 GB); extract to `/content/data/raw` each session | 2026-11-02 |
@@ -58,7 +59,7 @@ Contribution: VAS-style active search on real wilderness SAR imagery, with a tra
 - Usable (EDA 2026-11-02, `results/eda/eda.json`): train 1,546 images (561 with no person), 2,892 people; test 101 images, all with people, 337 people. 4 test sites never appear in train (BLI, CAB, GRO, MOB).
 - People are small and sparse: median box long side 72 px; 3.0% of all train cells hold a person (4.8% in images with people, about 2 of 48 cells); 21% of boxes cross a cell border. People cluster toward the image centre, so a **centre-first** heuristic baseline is needed to keep the RL comparison fair.
 - Test set (101) untouched until final runs. Train split 85/15 by blocks of 20 consecutive frames, seed 42 → train 1,298 / val 248 images, in `data/processed/splits.json` (`scripts/make_splits.py`).
-- Derived: 8×6 grid of 500×500 px cells (label = person box centre in cell); overview = photo downscaled to the resolution chosen by the week-1 sweep (`results/gate_sweep/`); 8× flip/rotation augmentation for episodes.
+- Derived: 8×6 grid of 500×500 px cells (label = person box centre in cell); overview = photo downscaled to 128×96 (chosen by the week-1 sweep, `results/gate_sweep/`), upsampled to 512×384 for the CNN; 8× flip/rotation augmentation for episodes.
 
 ---
 
@@ -100,7 +101,7 @@ Metrics: ANT (people found), recall, steps to first find, zero-find rate; detect
 - [x] `scripts/download_data.py`: HERIDAL zip + md5; VOC parsing; EDA (people per image, box sizes, empty images) (2 h)
 - [ ] Tiling, patch dataset, overview images, train/val split by image (2 h)
 - [x] **Gate check:** overview-only classifier for "cell has person", val ROC-AUC (2 h)
-- [ ] Overview-resolution sweep + site-held-out leakage check; choose overview size (1 h)
+- [x] Overview-resolution sweep + site-held-out leakage check; choose overview size (1 h)
 - [ ] **Gate decision Sun 8 Nov:** AUC ≥ 0.65 → go; else fallback (§7) (0.5 h)
 - [ ] Report: Data section draft (1 h)
 
