@@ -1,0 +1,12 @@
+{
+ "ppo": {
+  "config": "lr3e-4_b5",
+  "flags": "--lr 3e-4 --beta0 5",
+  "fold0_mean": 0.8273809523809524
+ },
+ "reinforce": {
+  "config": "lr3e-4_b5",
+  "flags": "--lr 3e-4 --beta0 5",
+  "fold0_mean": 0.7966269841269842
+ }
+}
