@@ -14,7 +14,10 @@ One episode = one HERIDAL photo seen as a 6x8 grid of 500x500 px cells.
   photo's top-left corner) and, with ``return_home=True``, must always keep enough battery to fly
   back; cells it cannot afford are masked. ``budget_mode="visits"`` instead allows a fixed number
   of visits with free flight (E5 ablation).
-- **Reward.** +1 per newly found person, -step_penalty per visit, -fa_penalty per false alarm.
+- **Reward.** +1 per newly found person (``reward_mode="people"``) or +1/n_people (``"share"``, the
+  evaluation metric), -step_penalty per visit, -fa_penalty per false alarm.
+- **Several budgets.** ``battery_choices`` draws the battery of each episode from a list, so one
+  agent can learn all levels; the ``budget`` channel tells it which one it has.
 - **Belief map** (optional observation channel and the greedy-posterior baseline): starts at the
   overview prior; after a visit the cell's belief is combined with the detector's calibrated
   probability by Bayes' rule in odds form, and the 8 neighbours are moved by the empirical
@@ -33,6 +36,7 @@ import numpy as np
 ROWS, COLS = 6, 8
 HOME = (-0.5, -0.5)
 CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery")
+ALL_CHANNELS = CHANNELS + ("budget",)  # budget: this episode's battery / largest battery (multi-budget agents)
 _EPS = 1e-6
 
 
@@ -283,7 +287,8 @@ class SearchEnv(gym.Env):
     def __init__(self, data: EpisodeData, battery: float | None = None, indices=None, detector: str = "cnn",
                  belief: BeliefModel | None = None, channels=CHANNELS, return_home: bool = True,
                  budget_mode: str = "battery", max_visits: int | None = None, step_penalty: float = 0.05,
-                 fa_penalty: float = 0.0, augment: bool = False, sequential: bool = False, seed: int | None = None):
+                 fa_penalty: float = 0.0, augment: bool = False, sequential: bool = False, seed: int | None = None,
+                 battery_choices=None, reward_mode: str = "people", budget_scale: float | None = None):
         super().__init__()
         if detector not in ("cnn", "oracle"):
             raise ValueError("detector must be 'cnn' or 'oracle'")
@@ -291,16 +296,23 @@ class SearchEnv(gym.Env):
             raise ValueError("these episodes have no detector scores; use detector='oracle'")
         if budget_mode not in ("battery", "visits"):
             raise ValueError("budget_mode must be 'battery' or 'visits'")
+        if battery_choices is not None:
+            battery_choices = [float(b) for b in battery_choices]
+            battery = battery_choices[0] if battery is None else battery
+        if reward_mode not in ("people", "share"):
+            raise ValueError("reward_mode must be 'people' or 'share'")
         if budget_mode == "battery" and battery is None:
             raise ValueError("battery is required with budget_mode='battery'")
         if budget_mode == "visits" and not max_visits:
             raise ValueError("max_visits is required with budget_mode='visits'")
-        unknown = set(channels) - set(CHANNELS)
+        unknown = set(channels) - set(ALL_CHANNELS)
         if unknown:
             raise ValueError(f"unknown channels {unknown}")
         self.data, self.detector, self.channels = data, detector, tuple(channels)
         self.belief_model = belief or BeliefModel()
         self.battery0 = float(battery) if budget_mode == "battery" else float(max_visits)
+        self.battery_choices, self.reward_mode = battery_choices, reward_mode
+        self.budget_scale = float(budget_scale or (max(battery_choices) if battery_choices else self.battery0))
         self.return_home, self.budget_mode, self.max_visits = return_home, budget_mode, max_visits
         self.step_penalty, self.fa_penalty, self.augment = step_penalty, fa_penalty, augment
         self.indices = np.arange(len(data)) if indices is None else np.asarray(indices)
@@ -343,6 +355,10 @@ class SearchEnv(gym.Env):
         else:
             i = int(self.np_random.choice(self.indices))
         flip = int(options.get("flip", self.np_random.integers(0, 4) if self.augment else 0))
+        if "battery" in options:
+            self.battery0 = float(options["battery"])
+        elif self.battery_choices and self.budget_mode == "battery":
+            self.battery0 = float(self.battery_choices[int(self.np_random.integers(0, len(self.battery_choices)))])
         self._load(i, flip)
         n = ROWS * COLS
         self.visited = np.zeros(n, bool)
@@ -394,7 +410,8 @@ class SearchEnv(gym.Env):
                 self.find_battery += [self.battery0 - self.battery] * new
             elif not self.has_person[a]:
                 self.false_alarms += 1
-        reward = new - self.step_penalty - (self.fa_penalty if fired and not self.has_person[a] else 0.0)
+        gain = new / self.n_people if (self.reward_mode == "share" and self.n_people) else new
+        reward = gain - self.step_penalty - (self.fa_penalty if fired and not self.has_person[a] else 0.0)
         terminated = not self.action_masks().any()
         return self._obs(), float(reward), terminated, False, self._info()
 
@@ -420,6 +437,8 @@ class SearchEnv(gym.Env):
                 v = mask
             elif ch == "cost":
                 v = np.minimum(self.costs() / self.battery0, 1.0)
+            elif ch == "budget":
+                v = np.full(ROWS * COLS, min(self.battery0 / self.budget_scale, 1.0))
             else:  # battery
                 v = np.full(ROWS * COLS, self.battery / self.battery0)
             planes.append(np.asarray(v, np.float32).reshape(ROWS, COLS))

@@ -12,6 +12,10 @@ Every policy is a callable ``policy(env) -> action`` that only uses what a real 
 | greedy_distance   | overview probability / battery cost (expected people per unit of battery)     |
 | greedy_posterior  | belief-map probability / battery cost                                         |
 | oracle            | undiscovered detectable people / cost (knows the answer; not reachable)       |
+| rollout           | belief + value of a greedy-posterior rollout after the visit (one-step lookahead)|
+
+``rollout`` is not part of the seven notebook-05 baselines; it is the strongest non-learned planner,
+added in notebook 06 so that an RL win cannot be explained by "any lookahead would do".
 """
 
 from __future__ import annotations
@@ -106,6 +110,60 @@ class OraclePolicy:
         return _best(-env.costs(), m)
 
 
+class RolloutPolicy:
+    """One-step lookahead with a greedy-posterior base policy (Bertsekas' rollout algorithm).
+
+    For each affordable cell a, the value is b_a plus the summed belief of the cells the
+    greedy-posterior rule (b / cost) would visit afterwards with the battery that is left, keeping
+    the belief fixed during the rollout (certainty equivalence). The drone visits the cell with the
+    highest value. The rollout respects the same battery and return-home rule as the environment.
+    For a deterministic problem rollout is never worse than its base policy; here the belief
+    changes after each visit, so the guarantee is only approximate and is checked empirically.
+    All candidates are rolled out at once (vectorised), so a decision costs about 1 ms.
+    """
+
+    name = "rollout"
+
+    def __call__(self, env):
+        from sar.env import CENTRES, HOME_DIST
+
+        m = env.action_masks()
+        cand = np.flatnonzero(m)
+        if len(cand) == 1:
+            return int(cand[0])
+        b = env.belief
+        visits = env.budget_mode == "visits"
+        home = 0.0 if (visits or not env.return_home) else HOME_DIST
+        k = len(cand)
+        V = np.repeat(env.visited[None], k, 0)
+        V[np.arange(k), cand] = True
+        if visits:
+            B = np.full(k, float(env.max_visits - env.steps - 1))
+        else:
+            B = env.battery - env.costs()[cand]
+        pos = CENTRES[cand].copy()
+        val = b[cand].copy()
+        active = np.ones(k, bool)
+        for _ in range(ROWS * COLS):
+            if visits:
+                cost = np.ones((k, ROWS * COLS))
+            else:
+                cost = 1 + np.hypot(CENTRES[None, :, 0] - pos[:, None, 0], CENTRES[None, :, 1] - pos[:, None, 1])
+            ok = ~V & ((cost + home) <= B[:, None] + 1e-9) & active[:, None]
+            active = ok.any(1)
+            if not active.any():
+                break
+            score = np.where(ok, b[None] / cost, -np.inf)
+            nxt = score.argmax(1)
+            r = np.flatnonzero(active)
+            val[r] += b[nxt[r]]
+            B[r] -= cost[r, nxt[r]]
+            V[r, nxt[r]] = True
+            pos[r] = CENTRES[nxt[r]]
+        # ties (common late in an episode): prefer the cheaper cell
+        return int(cand[np.lexsort((env.costs()[cand], -val))[0]])
+
+
 def baseline_policies(train_labels: np.ndarray, seed: int = 0) -> list:
     return [RandomPolicy(seed), LawnmowerPolicy(), PriorPolicy.centre_first(train_labels), GreedyOverview(),
             GreedyDistance(), GreedyPosterior(), OraclePolicy()]
@@ -145,12 +203,13 @@ LEVELS = (16, 24, 32)  # battery levels: the lawnmower covers 1/3, 1/2, 2/3 of t
 
 
 def evaluate_baselines(data, levels=LEVELS, detectors=("cnn", "oracle"), budget_mode="battery", seed=0,
-                       include_empty=True, log=print):
+                       include_empty=True, log=print, policies=None):
     """All baselines on every photo, cross-fitted over folds.
 
     For photos of fold f, the belief model and the centre-first map are fitted on the other folds'
     cell labels, so no baseline sees the labels of the photos it is scored on (the overview and
-    detector scores are already out-of-fold). Returns a pandas DataFrame of episode records with
+    detector scores are already out-of-fold). ``policies(train_labels, seed) -> list`` replaces the
+    default seven (notebook 06 adds the rollout planner). Returns a pandas DataFrame of episode records with
     columns policy, level, detector, budget_mode, battery, plus SearchEnv.summary() fields.
     """
     import pandas as pd
@@ -168,7 +227,7 @@ def evaluate_baselines(data, levels=LEVELS, detectors=("cnn", "oracle"), budget_
                 idx = np.flatnonzero(te & ((data.n_people > 0) | include_empty))
                 env = SearchEnv(data, battery=battery, detector=det, belief=BeliefModel.fit(labels[tr]),
                                 budget_mode=budget_mode, max_visits=level if budget_mode == "visits" else None)
-                for pol in baseline_policies(labels[tr], seed + int(f)):
+                for pol in (policies or baseline_policies)(labels[tr], seed + int(f)):
                     for r in evaluate(env, pol, idx):
                         rows.append({**r, "level": level, "detector": det, "budget_mode": budget_mode,
                                      "battery": env.battery0})

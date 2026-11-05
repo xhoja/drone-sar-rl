@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Train RL search agents (MaskablePPO or REINFORCE) for several held-out folds and seeds, in parallel.
+
+One run = (configuration, held-out fold k, seed): the agent trains on the photos of the other four
+folds and is scored on fold k. Results go to results/rl/<tag>/fold<k>_seed<s>/ (summary.json,
+history.json, episodes.csv.gz, config.json; the model file is gitignored). Finished runs are
+skipped, so an interrupted grid resumes. CPU only; one core per run.
+
+    # tuning on fold 0
+    python scripts/train_rl.py --tag ppo_lr3e-4 --algo ppo --lr 3e-4 --eval-folds 0 --seeds 0
+    # final cross-fitted runs: folds 1-4 x 3 seeds, 8 in parallel
+    python scripts/train_rl.py --tag ppo_final --algo ppo --lr 3e-4 --eval-folds 1 2 3 4 --seeds 0 1 2 --jobs 8
+    # E6: no belief-map channel
+    python scripts/train_rl.py --tag ppo_nobelief --algo ppo --no-belief --eval-folds 1 2 3 4 --seeds 0 1 2
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import multiprocessing as mp
+import sys
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "src"))
+
+
+def _job(spec):
+    sys.path.insert(0, str(REPO / "src"))
+    from sar.env import EpisodeData
+    from sar.rl import RLConfig, run
+
+    cfg = RLConfig(**spec["cfg"])
+    cfg.channels = tuple(cfg.channels)
+    cfg.levels = tuple(cfg.levels)
+    data = EpisodeData.load(spec["episodes"])
+    lines = []
+    s = run(data, cfg, spec["fold"], Path(spec["out"]), log=lambda m: lines.append(m))
+    return spec["out"], s, lines
+
+
+def main() -> None:
+    from sar.rl import NO_BELIEF, RL_CHANNELS, RLConfig
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tag", required=True)
+    ap.add_argument("--algo", choices=("ppo", "reinforce"), required=True)
+    ap.add_argument("--eval-folds", type=int, nargs="+", default=[0])
+    ap.add_argument("--seeds", type=int, nargs="+", default=[0])
+    ap.add_argument("--steps", type=int, default=None)
+    ap.add_argument("--lr", type=float, default=None)
+    ap.add_argument("--ent", type=float, default=None)
+    ap.add_argument("--n-steps", type=int, default=None, help="PPO rollout length per env")
+    ap.add_argument("--episodes-per-update", type=int, default=None, help="REINFORCE batch")
+    ap.add_argument("--detector", choices=("cnn", "oracle"), default="cnn")
+    ap.add_argument("--no-belief", action="store_true", help="E6: drop the belief-map channel")
+    ap.add_argument("--no-residual", action="store_true", help="pure policy: no log(belief/cost) term in the logits")
+    ap.add_argument("--beta0", type=float, default=None, help="initial weight of the log(belief/cost) term")
+    ap.add_argument("--include-empty", action="store_true")
+    ap.add_argument("--eval-every", type=int, default=None)
+    ap.add_argument("--jobs", type=int, default=max(1, min(8, (mp.cpu_count() or 2) - 1)))
+    ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes.npz")
+    ap.add_argument("--out", type=Path, default=REPO / "results" / "rl")
+    args = ap.parse_args()
+
+    cfg = RLConfig(algo=args.algo, detector=args.detector, include_empty=args.include_empty,
+                   channels=NO_BELIEF if args.no_belief else RL_CHANNELS, residual=not args.no_residual)
+    for k, v in {"steps": args.steps, "lr": args.lr, "ent_coef": args.ent, "n_steps": args.n_steps,
+                 "episodes_per_update": args.episodes_per_update, "eval_every": args.eval_every,
+                 "beta0": args.beta0}.items():
+        if v is not None:
+            setattr(cfg, k, v)
+    specs = []
+    for f in args.eval_folds:
+        for s in args.seeds:
+            out = args.out / args.tag / f"fold{f}_seed{s}"
+            if (out / "summary.json").exists():
+                print(f"  {out.relative_to(args.out)}: done, skipped")
+                continue
+            c = asdict(cfg)
+            c["seed"] = s
+            specs.append({"cfg": c, "fold": f, "out": str(out), "episodes": str(args.episodes)})
+    print(f"[{args.tag}] {len(specs)} runs to do, {args.jobs} in parallel | {asdict(cfg)}")
+    t0 = time.time()
+    if specs:
+        ctx = mp.get_context("spawn")
+        with ctx.Pool(min(args.jobs, len(specs))) as pool:
+            for out, s, lines in pool.imap_unordered(_job, specs):
+                print("\n".join(lines), flush=True)
+    (args.out / args.tag).mkdir(parents=True, exist_ok=True)
+    summ = [json.loads(p.read_text()) for p in sorted((args.out / args.tag).glob("fold*_seed*/summary.json"))]
+    (args.out / args.tag / "runs.json").write_text(json.dumps(summ, indent=1) + "\n")
+    print(f"[{args.tag}] {len(summ)} runs finished; {(time.time() - t0) / 60:.1f} min")
+
+
+if __name__ == "__main__":
+    main()
