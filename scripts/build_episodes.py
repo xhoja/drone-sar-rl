@@ -55,7 +55,7 @@ def main() -> None:
         det = det_cal = np.full((n, ROWS, COLS), np.nan, np.float32)
         thr = np.full(n, np.nan, np.float32)
     else:
-        dz = np.load(args.results / "detector" / tag / "oof.npz")
+        dz = np.load(args.results / "detector" / tag / "oof.npz", allow_pickle=True)  # ids: object array (own file)
         pos = {i: k for k, i in enumerate(dz["ids"].astype(str))}
         order = np.array([pos[i] for i in ids])
         det, det_cal = dz["logits"][order].astype(np.float32), dz["logits_calibrated"][order].astype(np.float32)

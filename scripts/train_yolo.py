@@ -237,7 +237,7 @@ def cmd_collect(args):
     out = args.out / args.tag
     out.mkdir(parents=True, exist_ok=True)
     (out / "metrics.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
-    np.savez_compressed(out / "oof.npz", logits=oof, logits_calibrated=cal, ids=ids, fold=fold, centre=centre, overlap25=y25)
+    np.savez_compressed(out / "oof.npz", logits=oof, logits_calibrated=cal, ids=np.asarray(ids).astype(str), fold=fold, centre=centre, overlap25=y25)
     final = work / "final"  # Drive copy: notebooks 05-07 recover it without the export zip
     final.mkdir(parents=True, exist_ok=True)
     for name in ("metrics.json", "oof.npz"):
