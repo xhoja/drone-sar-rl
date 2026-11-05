@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (week 1 of 6, 5 Nov 2026):** data cleaning, leakage-free cross-validation, the overview model and the cell detector are done; the search environment and baselines (`05`) run next. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (week 1 of 6, 5 Nov 2026):** data cleaning, leakage-free cross-validation, the overview model and the cell detector are done; the search environment and baselines (`05`) are done; RL (`06`) is next. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Results so far
 
@@ -34,6 +34,20 @@ The overview resolution acts as flight altitude and was fixed at 128×96 by a pr
 
 ImageNet pretraining is decisive: the scratch CNN barely learns from ~1,500 photos. Soft labels are best on average, but the centre rule lies within one fold-std and is chosen by the pre-registered simplicity rule; focal loss and hard negatives do not help. Once the drone looks at a cell, the detector almost always recognises the person (within-image AUC ≈ 0.98), so the open problem is *where* to look. Many of the most confident "false alarms" are unlabelled bystanders in park scenes, so measured precision is a lower bound. Platt scaling: ECE 0.040 → 0.007.
 
+**Search environment and baselines (`05`).** Share of a photo's people found within the battery (985 training-pool photos with people, cross-fitted over folds, CNN detector); the three batteries let the lawnmower sweep 16, 24 and 32 of the 48 cells:
+
+| Strategy | Battery 16 | Battery 24 | Battery 32 |
+|---|---|---|---|
+| Random | 0.141 | 0.253 | 0.290 |
+| Lawnmower (what SAR teams fly) | 0.284 | 0.474 | 0.671 |
+| Centre-first | 0.287 | 0.468 | 0.525 |
+| Greedy-overview | 0.648 | 0.731 | 0.753 |
+| **Greedy-distance** | **0.673** | **0.792** | 0.829 |
+| Greedy-posterior (belief map) | 0.665 | **0.792** | **0.830** |
+| Oracle (knows where people are) | 0.949 | 0.956 | 0.956 |
+
+Using the overview more than doubles what the sweep finds at the tightest battery. Under a battery, distance-aware rules win; with a plain visit count (E5) greedy-overview and greedy-distance become identical. The trained detector costs only 0.02–0.04 against a perfect one, but brings 1–2 false alarms per photo. The gap to the oracle (0.28 / 0.16 / 0.13) is the room left for the RL agent. Full table: `results/env/baselines.json`.
+
 ## Notebooks
 
 All notebooks run on Google Colab (T4) and are committed **with their outputs**, so results can be read without rerunning.
@@ -45,7 +59,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`02_overview_model`](notebooks/02_overview_model.ipynb) | Nested 5-fold overview model, regularisation, size choice, calibration, learning curve, Grad-CAM | executed |
 | [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | executed |
 | [`04_yolo_detector`](notebooks/04_yolo_detector.ipynb) | Tiled YOLO11-s person detector, nested 5-fold, box AP50, cell scores in the detector format (extension / backup detector) | written, run after 03 |
-| [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | written, run after 03 |
+| [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | executed |
 | `06_rl_training` | MaskablePPO and REINFORCE | planned |
 | `07_final_test` | One-time evaluation on the locked test set | planned |
 | `08_explain_findability` | Grad-CAM, SAM masks, what makes a person findable | planned |

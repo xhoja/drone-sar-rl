@@ -42,9 +42,9 @@ lightning_logs/
 __pycache__/
 *.py[cod]
 *.egg-info/
-.venv/
-venv/
-env/
+/.venv/
+/venv/
+/env/
 .pytest_cache/
 .ipynb_checkpoints/
 
