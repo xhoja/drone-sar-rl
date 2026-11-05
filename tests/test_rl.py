@@ -92,3 +92,16 @@ def test_torch_policy_valid_actions(data):
     pol = TorchPolicy(GridNet(len(cfg.channels)))
     for r in evaluate(env, pol, idx[:15]):
         assert len(set(r["path"])) == len(r["path"])
+
+
+def test_holm_and_paired():
+    import pandas as pd
+
+    from sar.rl_eval import holm, paired_vs_baselines
+
+    assert np.allclose(holm(np.array([0.01, 0.04, 0.03])), [0.03, 0.06, 0.06])
+    rl = pd.DataFrame({"image_id": list("abcd"), "level": 16, "share_found": [1.0, 0.5, 0.5, 1.0]})
+    base = pd.DataFrame({"image_id": list("abcd"), "level": 16, "share_found": [0.5, 0.5, 0.0, 1.0],
+                         "policy": "g", "n_people": 2})
+    t = paired_vs_baselines(rl, base, ["g"], [16], n_boot=200)
+    assert t.iloc[0]["diff"] == pytest.approx(0.25) and t.iloc[0].wins == 2 and t.iloc[0].ties == 2
