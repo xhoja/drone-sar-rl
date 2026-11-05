@@ -18,15 +18,28 @@ import zipfile
 from pathlib import Path
 
 
+def _complete(res: Path) -> bool:
+    """choice.json exists and the chosen tag's oof.npz is present."""
+    choice = res / "choice.json"
+    if not choice.exists():
+        return False
+    return (res / json.loads(choice.read_text())["tag"] / "oof.npz").exists()
+
+
 def restore_detector(repo: Path, drive_dir: Path | None, log=print) -> str | None:
-    """Make results/detector/<tag>/ and results/detector/choice.json available; return the chosen tag."""
+    """Make results/detector/<tag>/ and results/detector/choice.json available; return the chosen tag.
+
+    Restores from Drive whenever the chosen tag's oof.npz is missing locally, even if choice.json is
+    already there (it is committed to git, the .npz files are not always).
+    """
     res = Path(repo) / "results" / "detector"
     choice = res / "choice.json"
-    if not choice.exists() and drive_dir is not None:
+    if not _complete(res) and drive_dir is not None:
         ck = Path(drive_dir) / "checkpoints" / "detector"
         if (ck / "choice.json").exists():
             res.mkdir(parents=True, exist_ok=True)
-            shutil.copy(ck / "choice.json", choice)
+            if not choice.exists():
+                shutil.copy(ck / "choice.json", choice)
             for final in ck.glob("*/final"):
                 dst = res / final.parent.name
                 dst.mkdir(parents=True, exist_ok=True)
@@ -34,11 +47,13 @@ def restore_detector(repo: Path, drive_dir: Path | None, log=print) -> str | Non
                     if not (dst / f.name).exists():
                         shutil.copy(f, dst / f.name)
             log(f"restored detector results from {ck}")
-    if not choice.exists() and drive_dir is not None:
+    if not _complete(res) and drive_dir is not None:
         zips = sorted((Path(drive_dir) / "results_sync").glob("results_03_*.zip"))
         if zips:
             with zipfile.ZipFile(zips[-1]) as zf:
-                zf.extractall(repo, members=[m for m in zf.namelist() if m.startswith("results/detector/")])
+                members = [m for m in zf.namelist() if m.startswith("results/detector/")
+                           and not (Path(repo) / m).exists()]
+                zf.extractall(repo, members=members)
             log(f"restored detector results from {zips[-1].name}")
     if not choice.exists():
         return None

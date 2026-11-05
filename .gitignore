@@ -71,3 +71,4 @@ Icon?
 
 # Search episodes (~1 MB) ARE committed: RL runs anywhere without the dataset
 !data/processed/episodes.npz
+!results/detector/*/oof.npz

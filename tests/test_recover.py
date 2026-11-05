@@ -33,6 +33,17 @@ def test_restore_detector_from_zip_and_missing(tmp_path):
     assert not (repo / "results/overview").exists()
 
 
+def test_restore_detector_when_only_choice_is_committed(tmp_path):
+    # choice.json is in git but oof.npz is not: Drive copies must still be pulled in
+    repo, drive = tmp_path / "repo", tmp_path / "drive"
+    (repo / "results/detector").mkdir(parents=True)
+    (repo / "results/detector/choice.json").write_text(json.dumps({"tag": "r18_centre"}))
+    _final(drive, "r18_centre")
+    (drive / "checkpoints" / "detector" / "choice.json").write_text(json.dumps({"tag": "r18_centre"}))
+    assert restore_detector(repo, drive, log=lambda *a: None) == "r18_centre"
+    assert (repo / "results/detector/r18_centre/oof.npz").exists()
+
+
 def test_save_and_restore_dir_roundtrip(tmp_path):
     local, cache = tmp_path / "local", tmp_path / "cache"
     (local / "a").mkdir(parents=True)
