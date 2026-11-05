@@ -1,0 +1,5 @@
+{
+ "tag": "r18_centre",
+ "best_by_mean_ap": "r18_soft",
+ "criterion": "highest mean AP; simpler config if within 1 std"
+}

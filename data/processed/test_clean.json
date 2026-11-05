@@ -3,7 +3,7 @@
   "rule": "official test photos with no box match and no image-hash match in train",
   "box_centre_tolerance_px": 10.0,
   "hash_threshold_bits": 6,
-  "hash_used": false
+  "hash_used": true
  },
  "test_clean": [
   "test_BLI_0001",
@@ -15,9 +15,6 @@
   "test_BLI_0007",
   "test_BLI_0008",
   "test_BLI_0009",
-  "test_BRA_0012",
-  "test_BRK_0002",
-  "test_BRS_0002",
   "test_CAB_0001",
   "test_CAB_0002",
   "test_CAB_0003",
@@ -26,12 +23,6 @@
   "test_CAB_0006",
   "test_CAB_0007",
   "test_CAB_0008",
-  "test_CAP_0003",
-  "test_CAP_0004",
-  "test_CAP_0005",
-  "test_CAP_0006",
-  "test_GRO_0003",
-  "test_GRO_0008",
   "test_MED_0001",
   "test_MED_0002",
   "test_MED_0003",
@@ -40,8 +31,6 @@
   "test_MED_0006",
   "test_ZRI_0001",
   "test_ZRI_0002",
-  "test_ZRI_0003",
-  "test_ZRI_0004",
-  "test_ZRI_0005"
+  "test_ZRI_0003"
  ]
 }

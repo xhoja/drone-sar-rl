@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (week 1 of 6, 3 Nov 2026):** data cleaning, leakage-free cross-validation and the overview model are done; the cell detector (`03`) is written and runs next. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (week 1 of 6, 5 Nov 2026):** data cleaning, leakage-free cross-validation, the overview model and the cell detector are done; the search environment and baselines (`05`) run next. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Results so far
 
@@ -22,6 +22,18 @@ A search drone first sees a wilderness photo from altitude (a blurry overview), 
 
 The overview resolution acts as flight altitude and was fixed at 128×96 by a pre-registered rule (recall@8 closest to 0.675), so the overview helps but leaves room for the search policy. Platt scaling brings calibration error from 0.474 to 0.004. The learning curve is still rising (0.726 → 0.782 → 0.820 at 25/50/100 % of data), and Grad-CAM shows the model relies on context (roads, vehicles, bright objects, groups); isolated people in grass are invisible at this altitude. Full numbers: `results/overview/summary.json`.
 
+**Cell detector (`03`).** Out-of-fold on unseen sites, evaluated against the ≥25 %-overlap target (mean ± std over 5 folds):
+
+| Model | AP | Within-image AUC | Recall@8 |
+|---|---|---|---|
+| Scratch CNN, centre labels | 0.060 ± 0.036 | 0.622 ± 0.134 | 0.301 |
+| **ResNet-18, centre labels** (chosen) | **0.745 ± 0.095** | **0.981 ± 0.011** | **0.964** |
+| ResNet-18, overlap25 labels | 0.755 ± 0.063 | 0.983 ± 0.006 | 0.967 |
+| ResNet-18, soft labels | 0.776 ± 0.105 | 0.988 ± 0.007 | 0.977 |
+| ResNet-18, soft + focal loss + hard negatives | 0.764 ± 0.071 | 0.985 ± 0.007 | 0.967 |
+
+ImageNet pretraining is decisive: the scratch CNN barely learns from ~1,500 photos. Soft labels are best on average, but the centre rule lies within one fold-std and is chosen by the pre-registered simplicity rule; focal loss and hard negatives do not help. Once the drone looks at a cell, the detector almost always recognises the person (within-image AUC ≈ 0.98), so the open problem is *where* to look. Many of the most confident "false alarms" are unlabelled bystanders in park scenes, so measured precision is a lower bound. Platt scaling: ECE 0.040 → 0.007.
+
 ## Notebooks
 
 All notebooks run on Google Colab (T4) and are committed **with their outputs**, so results can be read without rerunning.
@@ -31,7 +43,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`00_colab_setup`](notebooks/00_colab_setup.ipynb) | Reproducible environment, dataset download and integrity check | executed |
 | [`01_data_cleaning_preprocessing`](notebooks/01_data_cleaning_preprocessing.ipynb) | Audit, cleaning, EDA, cell-label rules, near-duplicates, test contamination, site-grouped folds, overviews, patches, augmentation | executed |
 | [`02_overview_model`](notebooks/02_overview_model.ipynb) | Nested 5-fold overview model, regularisation, size choice, calibration, learning curve, Grad-CAM | executed |
-| [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | written, run pending |
+| [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | executed |
 | [`04_yolo_detector`](notebooks/04_yolo_detector.ipynb) | Tiled YOLO11-s person detector, nested 5-fold, box AP50, cell scores in the detector format (extension / backup detector) | written, run after 03 |
 | [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | written, run after 03 |
 | `06_rl_training` | MaskablePPO and REINFORCE | planned |

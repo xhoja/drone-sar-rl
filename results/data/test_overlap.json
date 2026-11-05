@@ -2,15 +2,15 @@
  "method": {
   "box_centre_tolerance_px": 10.0,
   "hash_threshold_bits": 6,
-  "hash_used": false
+  "hash_used": true
  },
  "test_photos": 101,
- "duplicated": 64,
- "clean": 37,
- "clean_people": 204,
+ "duplicated": 75,
+ "clean": 26,
+ "clean_people": 156,
  "box_matches": 64,
- "hash_matches": 0,
- "both": 0,
+ "hash_matches": 75,
+ "both": 64,
  "per_site": {
   "BLI": {
    "test": 9,
@@ -18,15 +18,15 @@
   },
   "BRA": {
    "test": 12,
-   "duplicated": 11
+   "duplicated": 12
   },
   "BRK": {
    "test": 12,
-   "duplicated": 11
+   "duplicated": 12
   },
   "BRS": {
    "test": 11,
-   "duplicated": 10
+   "duplicated": 11
   },
   "CAB": {
    "test": 8,
@@ -34,11 +34,11 @@
   },
   "CAP": {
    "test": 6,
-   "duplicated": 2
+   "duplicated": 6
   },
   "GRO": {
    "test": 10,
-   "duplicated": 8
+   "duplicated": 10
   },
   "MED": {
    "test": 6,
@@ -58,19 +58,19 @@
   },
   "ZRI": {
    "test": 6,
-   "duplicated": 1
+   "duplicated": 3
   }
  },
  "test_site_to_train_site": {
-  "BRA->BRA": 11,
-  "BRK->BRK": 11,
-  "BRS->BRS": 10,
-  "CAP->CAP": 2,
-  "GRO->GOR": 8,
+  "BRA->BRA": 12,
+  "BRK->BRK": 12,
+  "BRS->BRS": 11,
+  "CAP->CAP": 6,
+  "GRO->GOR": 10,
   "MOB->BLA": 5,
   "SB->SB": 10,
   "TRS->TRS": 6,
-  "ZRI->ZRI": 1
+  "ZRI->ZRI": 3
  },
  "matches": {
   "test_BRA_0001": {
@@ -78,448 +78,717 @@
     "train_id": "train_BRA_1032",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1032",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0002": {
    "box": {
     "train_id": "train_BRA_1033",
     "max_centre_shift_px": 1.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1033",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0003": {
    "box": {
     "train_id": "train_BRA_1037",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1037",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0004": {
    "box": {
     "train_id": "train_BRA_1038",
     "max_centre_shift_px": 1.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1038",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0005": {
    "box": {
     "train_id": "train_BRA_1040",
     "max_centre_shift_px": 5.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1040",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0006": {
    "box": {
     "train_id": "train_BRA_1052",
     "max_centre_shift_px": 3.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1052",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0007": {
    "box": {
     "train_id": "train_BRA_1056",
     "max_centre_shift_px": 1.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1056",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0008": {
    "box": {
     "train_id": "train_BRA_1063",
     "max_centre_shift_px": 4.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1063",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0009": {
    "box": {
     "train_id": "train_BRA_1067",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1067",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0010": {
    "box": {
     "train_id": "train_BRA_1071",
     "max_centre_shift_px": 7.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1071",
+    "hamming_bits": 0
+   }
   },
   "test_BRA_0011": {
    "box": {
     "train_id": "train_BRA_1025",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRA_1025",
+    "hamming_bits": 1
+   }
+  },
+  "test_BRA_0012": {
+   "box": null,
+   "hash": {
+    "train_id": "train_BRA_1001",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0001": {
    "box": {
     "train_id": "train_BRK_1001",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_1001",
+    "hamming_bits": 0
+   }
+  },
+  "test_BRK_0002": {
+   "box": null,
+   "hash": {
+    "train_id": "train_BRK_2002",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0003": {
    "box": {
     "train_id": "train_BRK_2005",
     "max_centre_shift_px": 4.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_2005",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0004": {
    "box": {
     "train_id": "train_BRK_1007",
     "max_centre_shift_px": 0.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_1005",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0005": {
    "box": {
     "train_id": "train_BRK_1013",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_1013",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0006": {
    "box": {
     "train_id": "train_BRK_1015",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_1015",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0007": {
    "box": {
     "train_id": "train_BRK_1018",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_1018",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0008": {
    "box": {
     "train_id": "train_BRK_2067",
     "max_centre_shift_px": 3.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_2067",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0009": {
    "box": {
     "train_id": "train_BRK_2095",
     "max_centre_shift_px": 1.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_2095",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0010": {
    "box": {
     "train_id": "train_BRK_2125",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_2125",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0011": {
    "box": {
     "train_id": "train_BRK_2008",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_2008",
+    "hamming_bits": 0
+   }
   },
   "test_BRK_0012": {
    "box": {
     "train_id": "train_BRK_2018",
     "max_centre_shift_px": 0.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRK_2018",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0001": {
    "box": {
     "train_id": "train_BRS_0009",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0009",
+    "hamming_bits": 0
+   }
+  },
+  "test_BRS_0002": {
+   "box": null,
+   "hash": {
+    "train_id": "train_BRS_0011",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0003": {
    "box": {
     "train_id": "train_BRS_0016",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0016",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0004": {
    "box": {
     "train_id": "train_BRS_0039",
     "max_centre_shift_px": 0.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0039",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0005": {
    "box": {
     "train_id": "train_BRS_0041",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0041",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0006": {
    "box": {
     "train_id": "train_BRS_0051",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0051",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0007": {
    "box": {
     "train_id": "train_BRS_0055",
     "max_centre_shift_px": 7.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0055",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0008": {
    "box": {
     "train_id": "train_BRS_0057",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0057",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0009": {
    "box": {
     "train_id": "train_BRS_0060",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0054",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0010": {
    "box": {
     "train_id": "train_BRS_0062",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0062",
+    "hamming_bits": 0
+   }
   },
   "test_BRS_0011": {
    "box": {
     "train_id": "train_BRS_0065",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BRS_0065",
+    "hamming_bits": 0
+   }
   },
   "test_CAP_0001": {
    "box": {
     "train_id": "train_CAP_0005",
     "max_centre_shift_px": 1.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_CAP_0005",
+    "hamming_bits": 0
+   }
   },
   "test_CAP_0002": {
    "box": {
     "train_id": "train_CAP_0006",
     "max_centre_shift_px": 3.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_CAP_0006",
+    "hamming_bits": 0
+   }
+  },
+  "test_CAP_0003": {
+   "box": null,
+   "hash": {
+    "train_id": "train_CAP_0056",
+    "hamming_bits": 0
+   }
+  },
+  "test_CAP_0004": {
+   "box": null,
+   "hash": {
+    "train_id": "train_CAP_0057",
+    "hamming_bits": 0
+   }
+  },
+  "test_CAP_0005": {
+   "box": null,
+   "hash": {
+    "train_id": "train_CAP_0048",
+    "hamming_bits": 0
+   }
+  },
+  "test_CAP_0006": {
+   "box": null,
+   "hash": {
+    "train_id": "train_CAP_0049",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0001": {
    "box": {
     "train_id": "train_GOR_3007",
     "max_centre_shift_px": 3.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3007",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0002": {
    "box": {
     "train_id": "train_GOR_3023",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3023",
+    "hamming_bits": 0
+   }
+  },
+  "test_GRO_0003": {
+   "box": null,
+   "hash": {
+    "train_id": "train_GOR_3034",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0004": {
    "box": {
     "train_id": "train_GOR_3068",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3068",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0007": {
    "box": {
     "train_id": "train_GOR_3004",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3004",
+    "hamming_bits": 0
+   }
+  },
+  "test_GRO_0008": {
+   "box": null,
+   "hash": {
+    "train_id": "train_GOR_3017",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0009": {
    "box": {
     "train_id": "train_GOR_3042",
     "max_centre_shift_px": 1.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3042",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0010": {
    "box": {
     "train_id": "train_GOR_3057",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3057",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0011": {
    "box": {
     "train_id": "train_GOR_3064",
     "max_centre_shift_px": 3.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3064",
+    "hamming_bits": 0
+   }
   },
   "test_GRO_0012": {
    "box": {
     "train_id": "train_GOR_3067",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_GOR_3067",
+    "hamming_bits": 0
+   }
   },
   "test_MOB_0001": {
    "box": {
     "train_id": "train_BLA_0001",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BLA_0001",
+    "hamming_bits": 0
+   }
   },
   "test_MOB_0002": {
    "box": {
     "train_id": "train_BLA_0004",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BLA_0003",
+    "hamming_bits": 0
+   }
   },
   "test_MOB_0003": {
    "box": {
     "train_id": "train_BLA_0006",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BLA_0001",
+    "hamming_bits": 0
+   }
   },
   "test_MOB_0004": {
    "box": {
     "train_id": "train_BLA_0011",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BLA_0003",
+    "hamming_bits": 0
+   }
   },
   "test_MOB_0005": {
    "box": {
     "train_id": "train_BLA_0012",
     "max_centre_shift_px": 3.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_BLA_0012",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0001": {
    "box": {
     "train_id": "train_SB_0001",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0001",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0002": {
    "box": {
     "train_id": "train_SB_0006",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0006",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0003": {
    "box": {
     "train_id": "train_SB_0009",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0009",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0005": {
    "box": {
     "train_id": "train_SB_0016",
     "max_centre_shift_px": 3.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0016",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0006": {
    "box": {
     "train_id": "train_SB_0017",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0017",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0007": {
    "box": {
     "train_id": "train_SB_0022",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0022",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0008": {
    "box": {
     "train_id": "train_SB_0026",
     "max_centre_shift_px": 4.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0026",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0009": {
    "box": {
     "train_id": "train_SB_0029",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0027",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0010": {
    "box": {
     "train_id": "train_SB_0032",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0032",
+    "hamming_bits": 0
+   }
   },
   "test_SB_0011": {
    "box": {
     "train_id": "train_SB_0039",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_SB_0039",
+    "hamming_bits": 0
+   }
   },
   "test_TRS_0001": {
    "box": {
     "train_id": "train_TRS_0012",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_TRS_0012",
+    "hamming_bits": 0
+   }
   },
   "test_TRS_0002": {
    "box": {
     "train_id": "train_TRS_0019",
     "max_centre_shift_px": 3.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_TRS_0019",
+    "hamming_bits": 0
+   }
   },
   "test_TRS_0003": {
    "box": {
     "train_id": "train_TRS_0026",
     "max_centre_shift_px": 1.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_TRS_0026",
+    "hamming_bits": 0
+   }
   },
   "test_TRS_0004": {
    "box": {
     "train_id": "train_TRS_0027",
     "max_centre_shift_px": 3.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_TRS_0027",
+    "hamming_bits": 0
+   }
   },
   "test_TRS_0005": {
    "box": {
     "train_id": "train_TRS_0041",
     "max_centre_shift_px": 2.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_TRS_0041",
+    "hamming_bits": 0
+   }
   },
   "test_TRS_0006": {
    "box": {
     "train_id": "train_TRS_0047",
     "max_centre_shift_px": 2.0
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_TRS_0047",
+    "hamming_bits": 0
+   }
+  },
+  "test_ZRI_0004": {
+   "box": null,
+   "hash": {
+    "train_id": "train_ZRI_2034",
+    "hamming_bits": 1
+   }
+  },
+  "test_ZRI_0005": {
+   "box": null,
+   "hash": {
+    "train_id": "train_ZRI_3014",
+    "hamming_bits": 0
+   }
   },
   "test_ZRI_0006": {
    "box": {
     "train_id": "train_ZRI_2044",
     "max_centre_shift_px": 6.5
    },
-   "hash": null
+   "hash": {
+    "train_id": "train_ZRI_2044",
+    "hamming_bits": 0
+   }
   }
  }
 }

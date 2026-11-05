@@ -1,0 +1,6 @@
+time,commit,stage,tag,arch,rule,loss,hard_negatives,seed,ap_mean,ap_std,recall_at_5fpr_mean,precision_at_5fpr_mean,within_auc_mean,mean_best_epoch,ece_after,minutes
+2026-11-05T08:08:35,5ec37e7,detector,r18_centre,resnet18,centre,bce,False,0,0.7453,0.0948,0.9197,0.3831,0.9815,4.6667,0.0069,30.5261
+2026-11-05T09:13:48,5ec37e7,detector,scratch_centre,scratch,centre,bce,False,0,0.0600,0.0357,0.2567,0.0727,0.6223,6.0000,0.0014,65.0374
+2026-11-05T09:59:45,5ec37e7,detector,r18_overlap25,resnet18,overlap25,bce,False,0,0.7548,0.0632,0.9302,0.3580,0.9831,2.8000,0.0053,45.8401
+2026-11-05T11:09:51,5ec37e7,detector,r18_soft,resnet18,soft,bce,False,0,0.7760,0.1054,0.9283,0.4077,0.9876,6.8000,0.0059,69.9905
+2026-11-05T12:46:16,5ec37e7,detector,r18_soft_focal_hn,resnet18,soft,focal,True,0,0.7640,0.0712,0.9396,0.3743,0.9847,4.8000,0.0077,96.3029
