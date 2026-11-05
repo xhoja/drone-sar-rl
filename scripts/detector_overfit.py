@@ -62,6 +62,8 @@ def main() -> None:
     y = cells.overlap25.values > 0
     fold = cells.fold.values
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"device: {device}" + ("" if device.type == "cuda" else
+          "  WARNING: no GPU - each fold takes ~30 min on CPU instead of ~1 min; switch the runtime to T4"), flush=True)
     out = {"neg_per_set": args.neg, "target": "overlap25 > 0", "tta": not args.no_tta, "tags": {}}
     for tag in args.tags:
         m = json.loads((args.results / tag / "metrics.json").read_text())
@@ -71,6 +73,11 @@ def main() -> None:
         for outer in range(K):
             inner = (outer + 1) % K
             ck = args.ckpt_dir / tag / f"fold{outer}.pt"
+            done = args.ckpt_dir / tag / f"overfit_fold{outer}.json"  # per-fold result on Drive: reruns resume
+            if done.exists():
+                rows.append(json.loads(done.read_text()))
+                print(f"  [{tag}] fold {outer}: restored from {done.name}", flush=True)
+                continue
             if not ck.exists():
                 print(f"  [{tag}] fold {outer}: no checkpoint at {ck}, skipped")
                 continue
@@ -86,6 +93,7 @@ def main() -> None:
             model.load_state_dict(torch.load(ck, map_location=device)["state_dict"])
             r = {"outer": outer, "inner": inner}
             for name, idx in sub.items():
+                print(f"  [{tag}] fold {outer}: scoring {len(idx)} {name} cells ...", flush=True)
                 z = predict_logits(model, paths[idx], device, cfg.input_size, workers=args.workers, tta=not args.no_tta)
                 r[f"{name}_ap"] = float(average_precision_score(y[idx], z))
                 r[f"{name}_auc"] = float(roc_auc_score(y[idx], z))
@@ -96,6 +104,7 @@ def main() -> None:
             r["gap_inner_outer"] = r["inner_ap"] - r["outer_ap"]
             r["gap_train_outer"] = r["train_ap"] - r["outer_ap"]
             rows.append(r)
+            done.write_text(json.dumps(r) + "\n")
             print(f"  [{tag}] fold {outer}: AP train {r['train_ap']:.3f}  inner {r['inner_ap']:.3f}  outer {r['outer_ap']:.3f} "
                   f"(full {r['outer_ap_full']:.3f}) | gap train-outer {r['gap_train_outer']:+.3f}", flush=True)
             del model
