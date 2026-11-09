@@ -1,6 +1,6 @@
 # PLAN: Can a Drone Learn Where to Look? Deep RL for Drone Search-and-Rescue
 
-*Last updated: 2026-11-03. Schedule: Mon 2 Nov – Sun 13 Dec 2026 (5 work weeks + 1 buffer week). Presentation in the week of 14 Dec 2026. Budget: about 10–12 h/week, one person.*
+*Last updated: 2026-11-09. Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
 
 Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
 
@@ -35,7 +35,20 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Extras ("wow" tiers) | Tier 1: calibrated belief map, Grad-CAM, learning curves, Gradio demo. Tier 2: tiled YOLO person detector with AP vs. literature; SAM box-prompted person masks + "what makes a person findable from altitude" analysis. Tier 3: altitude/zoom action. See §7 | 2026-11-03 (proposed) |
 | Notebooks | One executed notebook per stage (outputs kept), each ending with a "what we tried / what we changed" log. Week-1 gate notebooks, scripts and results moved to `archive/week1/` | 2026-11-03 (proposed) |
 
-**Pending (decided by experiments in week 1–2, not by taste):** cell label rule (centre vs ≥25 % overlap vs soft area), overview size (128×96 vs 192×144 after regularisation), share of empty images in RL training.
+| Cell label rule + detector | **ResNet-18, centre labels** (OOF AP 0.745), chosen by the pre-registered simplicity rule; soft labels 0.776 (+0.031 paired, 4/5 folds, not significant). Scratch CNN fails (AP 0.060) | 2026-11-05 |
+| Detector overfitting (03b) | None harmful: train 0.987 / inner 0.923 / unseen 0.881 AP at equal class mix; the gap is site shift (folds 1, 2). Inner-fold 5 %-FPR threshold kept (higher recall), its 1–20 % false-alarm spread reported | 2026-11-06 |
+| Calibration | Cross-fitted **Platt scaling** for overview and detector (temperature scaling alone failed: pos_weight shifts the logits) | 2026-11-03 |
+| Return-home rule | Cells the drone could not fly back from are masked: battery always covers the return flight | 2026-11-03 |
+| Battery levels | Set so the lawnmower covers 16 / 24 / 32 of 48 cells (33.3 / 55.6 / 67.2 battery units); one agent serves all three via a budget plane | 2026-11-03 |
+| Empty photos in RL | Excluded from training and evaluation (search quality is undefined without people); false alarms reported separately | 2026-11-05 |
+| RL policy network | Fully convolutional, weights shared over cells (a position-specific head memorised training photos: .58 train vs .40 held-out). **Residual policy**: logits = β·log(belief/cost) + zero-init correction, so the untrained agent is greedy-posterior | 2026-11-05 |
+| Rollout planner baseline | One-step lookahead over greedy-posterior added as the strongest non-learned baseline | 2026-11-05 |
+| RL tuning (fold 0) | PPO lr 3e-4, β₀ 5 (mean 0.827 vs greedy-distance 0.808); REINFORCE lr 3e-4, β₀ 5 | 2026-11-06 |
+| RL result (folds 1–4) | PPO 0.670 / 0.783 / 0.824 ties greedy-distance, greedy-posterior and rollout (no Holm-significant difference); +0.16–0.41 over lawnmower. REINFORCE = greedy-posterior. No overfitting (gap 0.03 from the first evaluation, seed std ≤ 0.006). RL runs locally (8 cores, 4 min per run; Colab's 2 cores take 19 min) | 2026-11-06 |
+| Extra RL ablations | Pure network for 1M steps; residual PPO + raw 128×96 overview pixels (`train_rl.py --pixels`) | 2026-11-09 |
+| Proposal abstract | One page, five required fields, Option D: <https://claude.ai/artifact/NgGBVKohL2jJB1DtL4j3Hr> | 2026-11-09 |
+
+**Pending:** whether to retrain anything to raise accuracy (see §10, week 3), YOLO (04) run or not.
 
 ---
 
@@ -95,16 +108,16 @@ Ordered by expected gain per hour. Each lever is tried on validation folds and k
 
 | Lever | Overview model | Cell detector | RL agent |
 |---|---|---|---|
-| Transfer learning | ImageNet ResNet-18; lower learning rate for the backbone than for the head | Same; compare with scratch CNN (RQ4) | Frozen pretrained features as input |
-| Early stopping | Patience 4 on val within-image AUC | Patience 5 on val recall@5 %FPR | Stop on val people-found |
-| Augmentation | Flips, 180° rotation, colour jitter, random blur/downscale (altitude jitter) | All 8 flips/rotations, colour jitter, scale jitter, blur, cutout | 8 flips/rotations of every episode; random battery level |
-| Regularisation | Weight decay, dropout before the 1×1 head, label smoothing | Weight decay, dropout, focal loss vs. weighted BCE | Entropy bonus, small policy network |
+| Transfer learning | ImageNet ResNet-18; lower learning rate for the backbone than for the head | Same; compare with scratch CNN (RQ4) | Inputs are the calibrated out-of-fold probabilities of both models; raw overview pixels as an ablation |
+| Early stopping | Patience 4 on inner-fold within-image AUC | Patience 3 on inner-fold AP | None: fixed 300k steps, last policy kept (no checkpoint picked on held-out photos) |
+| Augmentation | Flips, 180° rotation, colour jitter, random blur/downscale (altitude jitter) | All 8 flips/rotations, colour jitter, scale jitter, blur, cutout | 4 flips of every episode (the 6×8 grid is not square, so no 90° turns); random battery level |
+| Regularisation | Weight decay 1e-2, spatial dropout 0.2, label smoothing 0.05 | Weight decay 1e-2, dropout 0.3, focal loss vs. weighted BCE | Entropy bonus, small policy network (~25k parameters) with weights shared over cells |
 | Hard examples | — | Hard-negative mining (rocks, branches, bags: the known false alarms) | — |
 | Labels | Rule chosen by experiment (centre / ≥25 % overlap / soft area) | Same rule; border-crossing people counted in every cell they cover | "Found" = visiting a cell holding ≥25 % of a person box |
-| Hyper-parameters | Small random search (≤12 runs, logged) over lr, weight decay, augmentation strength | Same | lr, entropy coefficient, n_steps (≤10 runs) |
+| Hyper-parameters | Fixed defaults; overview size by a pre-registered rule | Label rule and loss variants (5 runs) | Pre-declared grid on fold 0: lr × β₀, 4 runs per learner |
 | Ensembling + TTA | Mean of 5 fold models + horizontal/vertical flips | Same | — |
-| Calibration | Temperature scaling on validation; reliability diagram | Same; threshold at 5 % FPR on validation | Uses calibrated probabilities |
-| Diagnostics | Learning curve (25/50/75/100 % of train sites) shows whether more data would help | Same | Train vs. val people-found per checkpoint |
+| Calibration | Cross-fitted Platt scaling; ECE 0.474 → 0.004 | Same, ECE 0.040 → 0.007; threshold at 5 % FPR on the inner fold | Uses calibrated probabilities |
+| Diagnostics | Learning curve (25/50/100 %): still rising | Train vs. inner vs. unseen AP at equal class mix (03b) | Train vs. held-out share found every 50k steps |
 
 ---
 
@@ -179,42 +192,34 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 
 ---
 
-## 10. Schedule (≈ 11 h/week)
+## 10. Schedule (rewritten 2026-11-09; about two weeks ahead of the original plan)
 
-### Week 1 (2–8 Nov): Data and the go/no-go gate
-- [x] Repo, Colab setup, download script, VOC parsing, EDA
-- [x] Gate check + overview-resolution sweep + leakage diagnostics
-- [ ] `01_data_cleaning_preprocessing` incl. near-duplicate check (3 h)
-- [ ] `folds.json` (site-grouped 5-fold), metrics module (within-image AUC, per-image recall@k, cluster bootstrap), run registry (2 h)
-- [ ] Overview model v2 with early stopping + augmentation, 5-fold at 128×96 and 192×144 → final size (2 h)
+### Done (2–9 Nov)
+- [x] Data cleaning, test contamination check, site-grouped folds (`01`)
+- [x] Overview model, size choice, calibration, Grad-CAM, learning curve (`02`)
+- [x] Cell detector, label rules, focal + hard negatives (`03`); generalisation audit (`03b`)
+- [x] Environment, battery levels, 7 baselines + rollout planner (`05`)
+- [x] RL: tuning, cross-fitted PPO + REINFORCE × 3 seeds, ablations, paired tests (`06`)
+- [x] Proposal abstract (one page)
 
-### Week 2 (9–15 Nov): Cell detector
-- [ ] Cell-patch dataset, label-rule experiment (2 h)
-- [ ] ResNet-18 vs. scratch, 5-fold, focal vs. weighted, hard negatives (5 h)
-- [ ] Calibration, 5 % FPR threshold, error gallery, learning curve (2 h)
-- [ ] Out-of-fold scores for all train cells; Grad-CAM on overview model (2 h)
+### Week of 9–15 Nov: extra evidence
+- [ ] Pure policy for 1M steps; residual PPO + raw overview pixels (needs `overviews_128x96.npz` from Colab); add as section 11 of `06`
+- [ ] Decide which accuracy levers to try (week 3)
 
-### Week 3 (16–22 Nov): Environment, baselines, YOLO
-- [ ] `env.py` (battery, mask, belief map, uncertainty) + tests (4 h)
-- [ ] 6 baselines + `evaluate.py`; battery levels on validation (2 h)
-- [ ] Tier 2: tiled YOLO + AP + cell scores (5 h)
+### Week of 16–22 Nov: raise accuracy (only levers chosen from evidence)
+- [ ] Candidates: detector with soft labels; 192×144 overview; YOLO detector (`04`); 5-fold ensemble + TTA on test
+- [ ] Rebuild episodes with any new scores and rerun `05`/`06` locally (about 30 min)
 
-### Week 4 (23–29 Nov): RL
-- [ ] MaskablePPO tuning on fold 0 (4 h)
-- [ ] REINFORCE, same network (3 h)
-- [ ] Final: 3 seeds × 2 algorithms; E6 belief on/off (2 h active)
-- [ ] Report: methods (2 h)
+### Week of 23–29 Nov: lockbox test and error analysis
+- [ ] `07_final_test`: final models once on the 26 clean test photos (main) and full test (flagged); CIs, paired tests
+- [ ] Error analysis: hard sites (GOR, fold 2), white-rock terrain, crowds, false alarms on bystanders
+- [ ] Gradio demo + search GIFs (`09`)
 
-### Week 5 (30 Nov–6 Dec): Lockbox test and extras
-- [ ] `07_final_test`: E1–E6, tables, CIs, Wilcoxon (3 h)
-- [ ] Tier 2: SAM masks + findability (E8) (4 h)
-- [ ] GIFs + Gradio demo (3 h)
-- [ ] Report: results (2 h)
+### Week of 30 Nov–6 Dec: report and slides
+- [ ] Report, 4–6 pages PDF: method, experiments, results, discussion, limitations
+- [ ] Slides for 10 minutes; Colab links set to "anyone with the link can view"
 
-### Week 6 (7–13 Dec): Report and presentation
-- [ ] Discussion, limitations, abstract, proofreading (4 h)
-- [ ] Slides + demo video, rehearse twice (4 h)
-- [ ] README with full reproduction steps; final commit (2 h)
+### 7–10 Dec: buffer, rehearse twice, present on Thu 10 Dec
 
 ---
 

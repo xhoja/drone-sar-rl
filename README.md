@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (week 1 of 6, 5 Nov 2026):** data cleaning, leakage-free cross-validation, the overview model and the cell detector are done; the search environment and baselines (`05`) are done; RL (`06`) is next. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (week 2 of 6, 9 Nov 2026):** data, overview model, cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites. Next: the one-time test on the locked test set (`07`). Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Results so far
 
@@ -48,6 +48,24 @@ ImageNet pretraining is decisive: the scratch CNN barely learns from ~1,500 phot
 
 Using the overview more than doubles what the sweep finds at the tightest battery. Under a battery, distance-aware rules win; with a plain visit count (E5) greedy-overview and greedy-distance become identical. The trained detector costs only 0.02–0.04 against a perfect one, but brings 1–2 false alarms per photo. The gap to the oracle (0.28 / 0.16 / 0.13) is the room left for the RL agent. Full table: `results/env/baselines.json`.
 
+**Detector generalisation audit (`03b`).** At the same class mix, the chosen detector scores AP 0.987 on its training cells, 0.923 on the early-stopping fold and 0.881 on unseen sites. Early stopping removes the small post-peak drop (≤ 0.016). Most of the train–test gap comes from two folds with new terrain (GOR; BRA/JAS/TRS), so it is site shift, not memorisation. The 5 % false-alarm threshold transfers poorly (1–20 % on new sites). Soft labels beat centre labels on 4 of 5 folds (+0.031 AP), not significant with 5 folds.
+
+**RL search agents (`06`).** Folds 1–4 (817 photos with people), mean over 3 seeds, cross-fitted; the agent is a residual policy that starts as the greedy-posterior rule and learns corrections:
+
+| Strategy | Battery 16 | Battery 24 | Battery 32 |
+|---|---|---|---|
+| Lawnmower | 0.262 | 0.451 | 0.661 |
+| Greedy-distance | 0.671 | 0.782 | 0.815 |
+| Greedy-posterior | 0.654 | 0.786 | 0.826 |
+| Rollout planner (one-step lookahead) | **0.691** | **0.791** | 0.821 |
+| **MaskablePPO** | 0.670 | 0.783 | 0.824 |
+| REINFORCE | 0.654 | 0.785 | **0.826** |
+| PPO without belief map (E6) | 0.685 | 0.785 | 0.827 |
+| PPO without greedy term (pure network) | 0.628 | 0.722 | 0.769 |
+| Oracle | 0.938 | 0.947 | 0.947 |
+
+PPO beats the lawnmower by 16–41 points but **ties** the best hand-written rules (no difference survives Holm correction). REINFORCE never leaves its greedy start. No overfitting: the train/held-out gap is about 0.03 from the first evaluation on, and seed spread is ≤ 0.006. With this detector and overview, "likely cells first, nearby first" is already close to what the agent's inputs allow; the gap to the oracle needs information the agent does not see.
+
 ## Notebooks
 
 All notebooks run on Google Colab (T4) and are committed **with their outputs**, so results can be read without rerunning.
@@ -59,8 +77,9 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`02_overview_model`](notebooks/02_overview_model.ipynb) | Nested 5-fold overview model, regularisation, size choice, calibration, learning curve, Grad-CAM | executed |
 | [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | executed |
 | [`04_yolo_detector`](notebooks/04_yolo_detector.ipynb) | Tiled YOLO11-s person detector, nested 5-fold, box AP50, cell scores in the detector format (extension / backup detector) | written, run after 03 |
+| [`03b_detector_overfitting`](notebooks/03b_detector_overfitting.ipynb) | Generalisation audit of 03: train vs. early-stopping vs. held-out AP at equal class mix, threshold transfer, per-site AP, paired variant comparison | executed |
 | [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | executed |
-| `06_rl_training` | MaskablePPO and REINFORCE | planned |
+| [`06_rl_training`](notebooks/06_rl_training.ipynb) | Residual MaskablePPO and REINFORCE, rollout planner, fold-0 tuning, cross-fitted folds 1–4 × 3 seeds, belief-map and greedy-term ablations, paired tests, behaviour | executed |
 | `07_final_test` | One-time evaluation on the locked test set | planned |
 | `08_explain_findability` | Grad-CAM, SAM masks, what makes a person findable | planned |
 | `09_demo` | Interactive Gradio demo and search animations | planned |
