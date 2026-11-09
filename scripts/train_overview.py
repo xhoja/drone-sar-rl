@@ -11,6 +11,8 @@ and appends one row to results/runs.csv.
     python scripts/train_overview.py --size 128 96 --tag reg_128
     python scripts/train_overview.py --size 128 96 --tag naive_128 --naive
     python scripts/train_overview.py --size 128 96 --tag lc25_128 --train-frac 0.25
+    # v2 (notebook 02b): labels = the search's "found" rule (cells holding >= 25% of a box), other backbones, TTA
+    python scripts/train_overview.py --size 128 96 --tag ov25_r34 --labels overlap25 --arch resnet34 --tta
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ import torch
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 from sar import metrics as M  # noqa: E402
-from sar.overview import OverviewConfig, fit_platt, nested_cv, sigmoid  # noqa: E402
+from sar.overview import ARCHS, OverviewConfig, fit_platt, nested_cv, sigmoid  # noqa: E402
 from sar.registry import log_run  # noqa: E402
 
 K = 5
@@ -62,11 +64,18 @@ def main() -> None:
     ap.add_argument("--max-epochs", type=int, default=None)
     ap.add_argument("--input-size", type=int, nargs=2, default=(512, 384))
     ap.add_argument("--no-pretrained", action="store_true")
+    ap.add_argument("--arch", choices=ARCHS, default="resnet18")
+    ap.add_argument("--labels", choices=("centre", "overlap25"), default="centre",
+                    help="centre: person in the cell holding its box centre; overlap25: cells holding >= 25%% of the box "
+                         "(the search environment's 'found' rule, read from episodes.npz)")
+    ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes.npz")
+    ap.add_argument("--tta", action="store_true", help="average out-of-fold logits over the 4 flips")
     ap.add_argument("--ckpt-dir", type=Path, default=None, help="save the 5 outer-fold models here (e.g. on Drive)")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "overview")
     args = ap.parse_args()
 
-    cfg = OverviewConfig(input_size=tuple(args.input_size), pretrained=not args.no_pretrained, seed=args.seed)
+    cfg = OverviewConfig(input_size=tuple(args.input_size), pretrained=not args.no_pretrained, seed=args.seed,
+                         arch=args.arch, tta_oof=args.tta)
     if args.naive:
         cfg.augment, cfg.dropout, cfg.label_smoothing, cfg.patience, cfg.max_epochs = False, 0.0, 0.0, 0, 15
     if args.max_epochs:
@@ -75,6 +84,15 @@ def main() -> None:
     d = np.load(args.data / f"overviews_{args.size[0]}x{args.size[1]}.npz")
     keep = d["fold"] >= 0  # the test lockbox is never loaded into training or evaluation here
     images, labels, ids, fold = d["images"][keep], d["labels"][keep], d["ids"][keep], d["fold"][keep]
+    if args.labels == "overlap25":
+        from sar.env import EpisodeData
+
+        ep = EpisodeData.load(args.episodes)
+        pos = {str(i): k for k, i in enumerate(ep.ids)}
+        missing = [i for i in ids.astype(str) if i not in pos]
+        if missing:
+            raise SystemExit(f"{len(missing)} overview photos missing from {args.episodes}, e.g. {missing[:3]}")
+        labels = ep.cell_people[[pos[i] for i in ids.astype(str)]].astype(np.int32)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"[{args.tag}] overview {args.size[0]}x{args.size[1]} -> input {cfg.input_size} | {len(images)} photos | "
           f"device {device} | config {asdict(cfg)} | train_frac {args.train_frac}")
@@ -101,6 +119,7 @@ def main() -> None:
     fold_rows, fold_summary = per_fold(z, labels, fold)
     result = {
         "tag": args.tag, "overview_size": list(args.size), "config": asdict(cfg), "train_frac": args.train_frac,
+        "labels": args.labels,
         "n_photos": int(len(images)), "minutes": (time.time() - t0) / 60, "torch": torch.__version__, "device": str(device),
         "model": {"per_fold": fold_rows, "mean_std_over_folds": fold_summary, "pooled_oof": bundle(z, labels)},
         "centre_prior": {"mean_std_over_folds": per_fold(prior, labels, fold)[1], "pooled_oof": bundle(prior, labels)},

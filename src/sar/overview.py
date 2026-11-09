@@ -43,16 +43,32 @@ class OverviewConfig:
     max_epochs: int = 25
     patience: int = 4  # early stopping on inner-fold within-image AUC; 0 = train max_epochs, keep last
     seed: int = 0
+    arch: str = "resnet18"  # resnet18 | resnet34 | convnext_tiny (all ImageNet-pretrained, stride 32)
+    tta_oof: bool = False  # average the out-of-fold logits over the 4 flips
+
+
+ARCHS = ("resnet18", "resnet34", "convnext_tiny")
+
+
+def _backbone(arch: str, pretrained: bool) -> tuple[nn.Module, int]:
+    """Stride-32 feature extractor and its channel count."""
+    tv = torchvision.models
+    if arch in ("resnet18", "resnet34"):
+        w = {"resnet18": tv.ResNet18_Weights, "resnet34": tv.ResNet34_Weights}[arch].IMAGENET1K_V1 if pretrained else None
+        m = getattr(tv, arch)(weights=w)
+        return nn.Sequential(*list(m.children())[:-2]), 512
+    if arch == "convnext_tiny":
+        m = tv.convnext_tiny(weights=tv.ConvNeXt_Tiny_Weights.IMAGENET1K_V1 if pretrained else None)
+        return m.features, 768
+    raise ValueError(f"unknown arch {arch}; choose from {ARCHS}")
 
 
 class OverviewFCN(nn.Module):
-    def __init__(self, grid=(6, 8), pretrained=True, dropout=0.2):
+    def __init__(self, grid=(6, 8), pretrained=True, dropout=0.2, arch="resnet18"):
         super().__init__()
-        weights = torchvision.models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
-        m = torchvision.models.resnet18(weights=weights)
-        self.body = nn.Sequential(*list(m.children())[:-2])  # stride 32, 512 channels
+        self.body, ch = _backbone(arch, pretrained)
         self.drop = nn.Dropout2d(dropout)
-        self.head = nn.Conv2d(512, 1, kernel_size=1)
+        self.head = nn.Conv2d(ch, 1, kernel_size=1)
         self.pool = nn.AdaptiveMaxPool2d(grid)
 
     def forward(self, x):
@@ -152,7 +168,7 @@ def train_fold(images_tr, y_tr, images_va, y_va, cfg: OverviewConfig, device, gr
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     gen = torch.Generator().manual_seed(cfg.seed)
-    model = OverviewFCN(grid, cfg.pretrained, cfg.dropout).to(device)
+    model = OverviewFCN(grid, cfg.pretrained, cfg.dropout, cfg.arch).to(device)
     backbone = list(model.body.parameters())
     head = list(model.head.parameters())
     opt = torch.optim.AdamW([{"params": backbone, "lr": cfg.lr_backbone if cfg.pretrained else cfg.lr_head},
@@ -217,8 +233,16 @@ def nested_cv(images, labels, fold, cfg: OverviewConfig, device, k=5, train_frac
             tr = np.sort(rng.choice(tr, size=max(1, int(round(train_frac * len(tr)))), replace=False))
         va, te = np.where(fold == inner)[0], np.where(fold == outer)[0]
         log(f"  outer fold {outer}: train {len(tr)} | early-stop on fold {inner} ({len(va)}) | evaluate fold {outer} ({len(te)})")
-        model, hist = train_fold(images[tr], labels[tr], images[va], labels[va], cfg, device, labels.shape[1:], log)
-        oof[te] = predict_logits(model, images[te], device, cfg.input_size)
+        ck = ckpt_dir / f"fold{outer}.pt" if ckpt_dir is not None else None
+        if ck is not None and ck.exists() and torch.load(ck, map_location="cpu").get("history"):
+            saved = torch.load(ck, map_location="cpu")  # resume: this fold finished in an earlier session
+            model = OverviewFCN(labels.shape[1:], False, cfg.dropout, cfg.arch).to(device)
+            model.load_state_dict(saved["state_dict"])
+            hist = saved["history"]
+            log(f"    restored {ck.name} ({len(hist)} epochs)")
+        else:
+            model, hist = train_fold(images[tr], labels[tr], images[va], labels[va], cfg, device, labels.shape[1:], log)
+        oof[te] = predict_logits(model, images[te], device, cfg.input_size, tta=cfg.tta_oof)
         m = M.search_metrics(oof[te], labels[te])
         best_epoch = max(hist, key=lambda h: h["inner_within_auc"])["epoch"] if cfg.patience > 0 else len(hist)
         folds_out.append({"outer": outer, "inner": inner, "n_train": len(tr), "epochs_run": len(hist),
@@ -226,7 +250,7 @@ def nested_cv(images, labels, fold, cfg: OverviewConfig, device, k=5, train_frac
         log(f"  -> fold {outer}: within-AUC {m['within_image_auc']:.3f}  recall@8 {m['recall_at_8']:.3f}  pooled AUC {m['pooled_auc']:.3f}")
         if ckpt_dir is not None:
             ckpt_dir.mkdir(parents=True, exist_ok=True)
-            torch.save({"state_dict": model.state_dict(), "config": asdict(cfg)}, ckpt_dir / f"fold{outer}.pt")
+            torch.save({"state_dict": model.state_dict(), "config": asdict(cfg), "history": hist}, ckpt_dir / f"fold{outer}.pt")
         del model
         if device.type == "cuda":
             torch.cuda.empty_cache()
@@ -259,3 +283,29 @@ def gradcam(model, image: np.ndarray, cell: tuple[int, int], device, input_size)
         return cam.detach().cpu().numpy()
     finally:
         h.remove()
+
+
+def recalibrate_oof(logits: np.ndarray, labels: np.ndarray, fold: np.ndarray) -> np.ndarray:
+    """Cross-fitted Platt scaling: photos of fold f are calibrated with (a, b) fitted on the other folds."""
+    out = np.empty_like(logits, dtype=np.float32)
+    for f in np.unique(fold):
+        a, b = fit_platt(logits[fold != f], labels[fold != f])
+        out[fold == f] = a * logits[fold == f] + b
+    return out
+
+
+def search_with_prior(data, prior_logit_cal: np.ndarray, ids, levels=(16, 24, 32),
+                      policies=("greedy_overview", "greedy_distance", "greedy_posterior"), log=lambda *a: None):
+    """Share of people found by the greedy baselines when the episodes' overview prior is replaced.
+
+    data: EpisodeData (notebook 05); prior_logit_cal: (N, rows, cols) calibrated logits aligned to ``ids``.
+    Everything else (detector, people, belief model fitted on the other folds) stays as in notebook 05.
+    Returns the episode DataFrame of evaluate_baselines for photos with people.
+    """
+    from sar.baselines import baseline_policies, evaluate_baselines
+
+    pos = {str(i): k for k, i in enumerate(np.asarray(ids).astype(str))}
+    d = data.subset(np.arange(len(data)))
+    d.prior_logit = np.asarray(prior_logit_cal, np.float32)[[pos[str(i)] for i in d.ids]]
+    pols = lambda tl, s: [p for p in baseline_policies(tl, s) if p.name in policies]
+    return evaluate_baselines(d, levels, detectors=("cnn",), include_empty=False, policies=pols, log=log)
