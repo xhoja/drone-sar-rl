@@ -105,3 +105,56 @@ def test_holm_and_paired():
                          "policy": "g", "n_people": 2})
     t = paired_vs_baselines(rl, base, ["g"], [16], n_boot=200)
     assert t.iloc[0]["diff"] == pytest.approx(0.25) and t.iloc[0].wins == 2 and t.iloc[0].ties == 2
+
+
+def _with_pixels(data, seed=0):
+    from sar.env import COLS, PIX, ROWS
+
+    d = data.subset(np.arange(len(data)))
+    d.pixels = np.random.default_rng(seed).integers(0, 256, (len(d), ROWS * PIX, COLS * PIX, 3), dtype=np.uint8)
+    return d
+
+
+def test_pixel_planes_layout_and_flip(data):
+    from sar.env import PIX_PLANES
+    from sar.rl import WITH_PIXELS
+
+    d = _with_pixels(data)
+    env = SearchEnv(d, battery=lawnmower_battery(24), channels=WITH_PIXELS, belief=BeliefModel())
+    obs, _ = env.reset(options={"index": 3, "flip": 0})
+    assert obs.shape == (len(WITH_PIXELS) - 1 + PIX_PLANES, 6, 8)
+    img = torch.nn.PixelShuffle(16)(torch.from_numpy(obs[None, len(WITH_PIXELS) - 1:]))[0].numpy()
+    assert np.allclose(img, d.pixels[3].transpose(2, 0, 1) / 255.0, atol=1e-6)  # inverse of PixelShuffle
+    for flip, ax in ((1, (-1,)), (2, (-2,)), (3, (-2, -1))):  # image flips with the grid
+        o, _ = env.reset(options={"index": 3, "flip": flip})
+        im = torch.nn.PixelShuffle(16)(torch.from_numpy(o[None, len(WITH_PIXELS) - 1:]))[0].numpy()
+        assert np.allclose(im, np.flip(img, ax))
+        assert np.allclose(o[0], np.flip(obs[0], ax))  # prior plane flips the same way
+
+
+def test_pixel_residual_net_starts_as_greedy(data):
+    from sar.rl import WITH_PIXELS
+
+    d = _with_pixels(data)
+    env = SearchEnv(d, battery=lawnmower_battery(24), channels=WITH_PIXELS, belief=BeliefModel())
+    obs, _ = env.reset(options={"index": 5})
+    net_px = GridNet(len(WITH_PIXELS), WITH_PIXELS, residual=True)
+    net = GridNet(len(RL_CHANNELS), RL_CHANNELS, residual=True)
+    x = torch.from_numpy(obs[None])
+    lp, _ = net_px(x)
+    l0, _ = net(x[:, : len(RL_CHANNELS)])
+    assert torch.allclose(lp, l0, atol=1e-5)  # zero-init correction: identical greedy start, pixels or not
+
+
+def test_pixel_training_smoke(data, tmp_path):
+    pytest.importorskip("sb3_contrib")
+    from sar.rl import WITH_PIXELS, load_policy
+
+    d = _with_pixels(data)
+    cfg = RLConfig(algo="ppo", steps=600, n_envs=2, n_steps=128, batch_size=64, eval_every=300, eval_photos=8,
+                   channels=WITH_PIXELS)
+    s = run(d, cfg, eval_fold=0, out=tmp_path / "px", log=lambda *a: None)
+    assert set(s["share_by_level"]) == {16, 24, 32}
+    pol, _ = load_policy(tmp_path / "px")
+    rows = evaluate_policy(pol, d, episode_indices(d, [0])[:5], cfg, BeliefModel(), levels=(16,))
+    assert 0 <= mean_share(rows) <= 1

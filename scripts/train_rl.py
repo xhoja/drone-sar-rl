@@ -12,6 +12,8 @@ skipped, so an interrupted grid resumes. CPU only; one core per run.
     python scripts/train_rl.py --tag ppo_final --algo ppo --lr 3e-4 --eval-folds 1 2 3 4 --seeds 0 1 2 --jobs 8
     # E6: no belief-map channel
     python scripts/train_rl.py --tag ppo_nobelief --algo ppo --no-belief --eval-folds 1 2 3 4 --seeds 0 1 2
+    # raw overview pixels as extra input (needs data/processed/overviews_128x96.npz from build_overviews.py)
+    python scripts/train_rl.py --tag ppo_pixels --algo ppo --pixels --eval-folds 1 2 3 4 --seeds 0 1 2
 """
 
 from __future__ import annotations
@@ -37,13 +39,15 @@ def _job(spec):
     cfg.channels = tuple(cfg.channels)
     cfg.levels = tuple(cfg.levels)
     data = EpisodeData.load(spec["episodes"])
+    if spec.get("pixels"):
+        data.attach_pixels(spec["pixels"])
     lines = []
     s = run(data, cfg, spec["fold"], Path(spec["out"]), log=lambda m: lines.append(m))
     return spec["out"], s, lines
 
 
 def main() -> None:
-    from sar.rl import NO_BELIEF, RL_CHANNELS, RLConfig
+    from sar.rl import NO_BELIEF, RL_CHANNELS, WITH_PIXELS, RLConfig
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
@@ -57,6 +61,8 @@ def main() -> None:
     ap.add_argument("--episodes-per-update", type=int, default=None, help="REINFORCE batch")
     ap.add_argument("--detector", choices=("cnn", "oracle"), default="cnn")
     ap.add_argument("--no-belief", action="store_true", help="E6: drop the belief-map channel")
+    ap.add_argument("--pixels", nargs="?", const=REPO / "data" / "processed" / "overviews_128x96.npz", type=Path,
+                    default=None, help="add the raw 128x96 overview as input (path to build_overviews.py output)")
     ap.add_argument("--no-residual", action="store_true", help="pure policy: no log(belief/cost) term in the logits")
     ap.add_argument("--beta0", type=float, default=None, help="initial weight of the log(belief/cost) term")
     ap.add_argument("--include-empty", action="store_true")
@@ -65,9 +71,13 @@ def main() -> None:
     ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes.npz")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "rl")
     args = ap.parse_args()
+    if args.pixels and args.no_belief:
+        ap.error("--pixels and --no-belief are separate ablations")
+    if args.pixels and not args.pixels.exists():
+        ap.error(f"{args.pixels} not found: run scripts/build_overviews.py --size 128 96 on Colab first")
 
     cfg = RLConfig(algo=args.algo, detector=args.detector, include_empty=args.include_empty,
-                   channels=NO_BELIEF if args.no_belief else RL_CHANNELS, residual=not args.no_residual)
+                   channels=NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else RL_CHANNELS, residual=not args.no_residual)
     for k, v in {"steps": args.steps, "lr": args.lr, "ent_coef": args.ent, "n_steps": args.n_steps,
                  "episodes_per_update": args.episodes_per_update, "eval_every": args.eval_every,
                  "beta0": args.beta0}.items():
@@ -82,7 +92,8 @@ def main() -> None:
                 continue
             c = asdict(cfg)
             c["seed"] = s
-            specs.append({"cfg": c, "fold": f, "out": str(out), "episodes": str(args.episodes)})
+            specs.append({"cfg": c, "fold": f, "out": str(out), "episodes": str(args.episodes),
+                          "pixels": str(args.pixels) if args.pixels else None})
     print(f"[{args.tag}] {len(specs)} runs to do, {args.jobs} in parallel | {asdict(cfg)}")
     t0 = time.time()
     if specs:

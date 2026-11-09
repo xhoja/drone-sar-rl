@@ -37,6 +37,10 @@ ROWS, COLS = 6, 8
 HOME = (-0.5, -0.5)
 CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery")
 ALL_CHANNELS = CHANNELS + ("budget",)  # budget: this episode's battery / largest battery (multi-budget agents)
+# "pixels" (optional, must be the last channel): the raw RGB overview, space-to-depth rearranged so each
+# grid cell carries its own PIX x PIX patch as 3*PIX*PIX planes (inverse of torch.nn.PixelShuffle(PIX)).
+PIX = 16  # overview pixels per cell side at 128x96
+PIX_PLANES = 3 * PIX * PIX
 _EPS = 1e-6
 
 
@@ -79,6 +83,7 @@ class EpisodeData:
     person_cells: np.ndarray
     n_people: np.ndarray
     meta: dict = field(default_factory=dict)
+    pixels: np.ndarray | None = None  # (N, ROWS*PIX, COLS*PIX, 3) uint8 overview, see attach_pixels
 
     def __len__(self):
         return len(self.ids)
@@ -111,7 +116,20 @@ class EpisodeData:
         idx = np.asarray(idx)
         return EpisodeData(self.ids[idx], self.fold[idx], self.prior_logit[idx], self.det_logit[idx],
                            self.det_cal_logit[idx], self.det_thr[idx], self.person_cells[idx], self.n_people[idx],
-                           dict(self.meta))
+                           dict(self.meta), None if self.pixels is None else self.pixels[idx])
+
+    def attach_pixels(self, path) -> "EpisodeData":
+        """Load raw overview images (scripts/build_overviews.py --size 128 96) aligned to self.ids."""
+        d = np.load(path, allow_pickle=False)
+        pos = {i: k for k, i in enumerate(d["ids"].astype(str))}
+        missing = [i for i in self.ids if str(i) not in pos]
+        if missing:
+            raise ValueError(f"{len(missing)} episode photos missing from {path}, e.g. {missing[:3]}")
+        im = d["images"][[pos[str(i)] for i in self.ids]]
+        if im.shape[1:] != (ROWS * PIX, COLS * PIX, 3):
+            raise ValueError(f"overview images must be {COLS * PIX}x{ROWS * PIX}, got {im.shape[1:]}")
+        self.pixels = im
+        return self
 
 
 def person_cells_from_boxes(boxes: np.ndarray, width: int, height: int, n_slots: int,
@@ -305,9 +323,12 @@ class SearchEnv(gym.Env):
             raise ValueError("battery is required with budget_mode='battery'")
         if budget_mode == "visits" and not max_visits:
             raise ValueError("max_visits is required with budget_mode='visits'")
-        unknown = set(channels) - set(ALL_CHANNELS)
+        unknown = set(channels) - set(ALL_CHANNELS) - {"pixels"}
         if unknown:
             raise ValueError(f"unknown channels {unknown}")
+        self.use_pixels = "pixels" in channels
+        if self.use_pixels and (channels[-1] != "pixels" or data.pixels is None):
+            raise ValueError("'pixels' must be the last channel and needs data.attach_pixels(...)")
         self.data, self.detector, self.channels = data, detector, tuple(channels)
         self.belief_model = belief or BeliefModel()
         self.battery0 = float(battery) if budget_mode == "battery" else float(max_visits)
@@ -319,7 +340,8 @@ class SearchEnv(gym.Env):
         self.sequential, self._next = sequential, 0
         n = ROWS * COLS
         self.action_space = gym.spaces.Discrete(n)
-        self.observation_space = gym.spaces.Box(-1.0, 1.0, (len(self.channels), ROWS, COLS), np.float32)
+        n_planes = len(self.channels) - 1 + PIX_PLANES if self.use_pixels else len(self.channels)
+        self.observation_space = gym.spaces.Box(-1.0, 1.0, (n_planes, ROWS, COLS), np.float32)
         if seed is not None:
             super().reset(seed=seed)
 
@@ -343,6 +365,10 @@ class SearchEnv(gym.Env):
         else:
             self.fires = f(d.det_logit[i]).ravel() >= d.det_thr[i]
             self.q = _sigmoid(f(d.det_cal_logit[i]).ravel().astype(np.float64))
+        if self.use_pixels:  # flip the image with the grid (grid axes -2/-1 = image rows/cols), then space-to-depth
+            im = f(d.pixels[i].transpose(2, 0, 1)).astype(np.float32) / 255.0  # (3, H, W)
+            self.pix = np.ascontiguousarray(
+                im.reshape(3, ROWS, PIX, COLS, PIX).transpose(0, 2, 4, 1, 3).reshape(PIX_PLANES, ROWS, COLS))
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
@@ -421,6 +447,8 @@ class SearchEnv(gym.Env):
         mask = self.action_masks()
         planes = []
         for ch in self.channels:
+            if ch == "pixels":
+                continue
             if ch == "prior":
                 v = self.prior
             elif ch == "belief":
@@ -442,6 +470,8 @@ class SearchEnv(gym.Env):
             else:  # battery
                 v = np.full(ROWS * COLS, self.battery / self.battery0)
             planes.append(np.asarray(v, np.float32).reshape(ROWS, COLS))
+        if self.use_pixels:
+            return np.concatenate([np.stack(planes), self.pix])
         return np.stack(planes)
 
     def _info(self) -> dict:

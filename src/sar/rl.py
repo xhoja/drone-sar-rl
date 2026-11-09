@@ -33,11 +33,29 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from sar.env import ALL_CHANNELS, COLS, ROWS, BeliefModel, EpisodeData, SearchEnv, lawnmower_battery
+from sar.env import ALL_CHANNELS, COLS, PIX, PIX_PLANES, ROWS, BeliefModel, EpisodeData, SearchEnv, lawnmower_battery
 
 LEVELS = (16, 24, 32)
 RL_CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery", "budget")
 NO_BELIEF = tuple(c for c in RL_CHANNELS if c != "belief")  # E6 ablation
+WITH_PIXELS = RL_CHANNELS + ("pixels",)  # raw-overview ablation: does the policy find cues the prior missed?
+
+
+class PixelEncoder(nn.Module):
+    """Raw overview (3 x 96 x 128, rebuilt from the space-to-depth planes) -> `out` features per grid cell.
+
+    Four stride-2 3x3 convolutions (16 px per cell -> 1); receptive field ~ 1.9 cells.
+    """
+
+    def __init__(self, out: int = 16):
+        super().__init__()
+        self.unshuffle = nn.PixelShuffle(PIX)
+        self.net = nn.Sequential(
+            nn.Conv2d(3, 16, 3, 2, 1), nn.ReLU(), nn.Conv2d(16, 16, 3, 2, 1), nn.ReLU(),
+            nn.Conv2d(16, 32, 3, 2, 1), nn.ReLU(), nn.Conv2d(32, out, 3, 2, 1), nn.ReLU())
+
+    def forward(self, pix):
+        return self.net(self.unshuffle(pix))
 
 
 @dataclass
@@ -95,9 +113,15 @@ class GridEncoder(nn.Module):
     learning; Silver et al., 2018; Johannink et al., 2019).
     """
 
-    def __init__(self, in_ch: int, width: int = 32, channels=None, residual: bool = False, beta0: float = 5.0):
+    def __init__(self, in_ch: int, width: int = 32, channels=None, residual: bool = False, beta0: float = 5.0,
+                 pix_feats: int = 16):
         super().__init__()
         self.residual = residual
+        self.pixels = channels is not None and "pixels" in channels
+        if self.pixels:  # in_ch counts the planes only; the pixel encoder adds pix_feats per cell
+            self.n_planes = len(channels) - 1
+            self.pix_enc = PixelEncoder(pix_feats)
+            in_ch = self.n_planes + pix_feats
         if residual:
             channels = list(channels)
             self.i_b = channels.index("belief") if "belief" in channels else channels.index("prior")
@@ -117,6 +141,8 @@ class GridEncoder(nn.Module):
             nn.init.zeros_(self.score[-1].bias)
 
     def forward(self, x):
+        if self.pixels:
+            x = torch.cat([x[:, : self.n_planes], self.pix_enc(x[:, self.n_planes:])], 1)
         h = self.conv(x)
         g = torch.cat([h.mean((2, 3)), h.amax((2, 3))], 1)
         c = torch.relu(self.ctx(g))[:, :, None, None].expand(-1, -1, ROWS, COLS)
