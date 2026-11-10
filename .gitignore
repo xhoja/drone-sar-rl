@@ -72,6 +72,7 @@ Icon?
 # Search episodes (~1 MB) ARE committed: RL runs anywhere without the dataset
 !data/processed/episodes.npz
 !results/detector/*/oof.npz
+!results/overview/*/oof.npz
 
 # RL model files (rebuildable; results/rl keeps summaries, curves, episodes)
 results/rl/**/model.zip
