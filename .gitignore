@@ -77,3 +77,5 @@ Icon?
 # RL model files (rebuildable; results/rl keeps summaries, curves, episodes)
 results/rl/**/model.zip
 results/rl/**/model.pt
+!data/processed/episodes_ov2.npz
+!results/overview_v2/*/oof.npz
