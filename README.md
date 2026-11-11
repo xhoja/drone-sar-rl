@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (week 2 of 6, 9 Nov 2026):** data, overview model, cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites. Next: the one-time test on the locked test set (`07`). Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (week 2 of 6, 11 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites. Next: rerun baselines and RL on the v2 prior (`05`, `06`), then the one-time test on the locked test set (`07`). Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Results so far
 
@@ -21,6 +21,28 @@ A search drone first sees a wilderness photo from altitude (a blurry overview), 
 | ResNet-18 FCN, 192×144, regularised | 0.878 ± 0.044 | 0.771 ± 0.077 |
 
 The overview resolution acts as flight altitude and was fixed at 128×96 by a pre-registered rule (recall@8 closest to 0.675), so the overview helps but leaves room for the search policy. Platt scaling brings calibration error from 0.474 to 0.004. The learning curve is still rising (0.726 → 0.782 → 0.820 at 25/50/100 % of data), and Grad-CAM shows the model relies on context (roads, vehicles, bright objects, groups); isolated people in grass are invisible at this altitude. Full numbers: `results/overview/summary.json`.
+
+**Overview prior v2 (`02b`).** Notebooks 03b, 05 and 06 showed the bottleneck is the overview prior, not the detector or the policy, so `02b` tries to improve the prior at the same 128×96 altitude. Each change is one experiment, scored out-of-fold against the ≥25 %-overlap target (mean ± std over 5 folds) and, as pre-registered, by what the search gains (mean share found by greedy-distance and greedy-posterior over the three batteries, 985 photos):
+
+| Prior | Within-image AUC | Recall@8 | Search score |
+|---|---|---|---|
+| ResNet-18, centre labels (`reg_128`, used so far) | 0.819 ± 0.037 | 0.673 ± 0.067 | 0.766 |
+| + flip TTA and v2 training recipe | 0.857 ± 0.041 | 0.736 ± 0.077 | 0.805 |
+| + overlap25 labels (the search's "found" rule) | 0.866 ± 0.037 | 0.736 ± 0.074 | 0.806 |
+| ResNet-34 backbone | 0.869 ± 0.030 | 0.763 ± 0.064 | 0.803 |
+| ConvNeXt-Tiny backbone | 0.943 ± 0.024 | 0.876 ± 0.067 | 0.886 |
+| **ConvNeXt-Tiny, 3-seed ensemble** (chosen) | **0.948 ± 0.018** | **0.883 ± 0.062** | **0.894** |
+
+The gain comes from the backbone family: ConvNeXt-Tiny adds +0.08 on every fold, while a deeper ResNet adds nothing and matching the labels to the search target changes the search by 0.001. TTA plus the new recipe adds +0.04; three seeds add +0.009 and cut the fold spread of recall@16 by 40 % (0.034 → 0.020). Platt ECE 0.45 → 0.007. With the new prior, greedy search finds far more:
+
+| Strategy (prior v2) | Battery 16 | Battery 24 | Battery 32 |
+|---|---|---|---|
+| Greedy-overview | 0.845 | 0.900 | 0.915 |
+| Greedy-distance | 0.848 | 0.909 | 0.928 |
+| Greedy-posterior | 0.843 | 0.909 | 0.928 |
+| *Greedy-distance with the old prior* | *0.676* | *0.791* | *0.827* |
+
+This sits above the 0.60–0.75 recall@8 band that fixed the altitude in `02`, so the room left for the RL agent shrinks (oracle ≈ 0.95). Baselines and RL are being rerun on these episodes (`data/processed/episodes_ov2.npz`); the results above for `05` and `06` still use the old prior. Full numbers: `results/overview_v2/`.
 
 **Cell detector (`03`).** Out-of-fold on unseen sites, evaluated against the ≥25 %-overlap target (mean ± std over 5 folds):
 
@@ -75,6 +97,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`00_colab_setup`](notebooks/00_colab_setup.ipynb) | Reproducible environment, dataset download and integrity check | executed |
 | [`01_data_cleaning_preprocessing`](notebooks/01_data_cleaning_preprocessing.ipynb) | Audit, cleaning, EDA, cell-label rules, near-duplicates, test contamination, site-grouped folds, overviews, patches, augmentation | executed |
 | [`02_overview_model`](notebooks/02_overview_model.ipynb) | Nested 5-fold overview model, regularisation, size choice, calibration, learning curve, Grad-CAM | executed |
+| [`02b_overview_v2`](notebooks/02b_overview_v2.ipynb) | Overview prior v2: overlap25 labels, ResNet-34, ConvNeXt-Tiny, flip TTA, seed ensemble, judged by search gain; writes the v2 episodes | executed |
 | [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | executed |
 | [`04_yolo_detector`](notebooks/04_yolo_detector.ipynb) | Tiled YOLO11-s person detector, nested 5-fold, box AP50, cell scores in the detector format (extension / backup detector) | written, run after 03 |
 | [`03b_detector_overfitting`](notebooks/03b_detector_overfitting.ipynb) | Generalisation audit of 03: train vs. early-stopping vs. held-out AP at equal class mix, threshold transfer, per-site AP, paired variant comparison | executed |
@@ -114,7 +137,7 @@ src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview
 scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · test_overlap
                 train_overview · predict_overview_oof · train_detector · train_yolo · build_episodes · run_baselines
 notebooks/      executed notebooks, one per stage
-data/processed/ folds.json, splits.json, test_clean.json, episodes.npz (committed); overviews, patches, cells.csv (regenerable)
+data/processed/ folds.json, splits.json, test_clean.json, episodes.npz, episodes_ov2.npz (committed); overviews, patches, cells.csv (regenerable)
 results/        metrics JSON and runs.csv      figures/   generated figures (data, eda, overview)
 tests/          pytest suite                   archive/   superseded week-1 versions (see archive/README.md)
 ```
