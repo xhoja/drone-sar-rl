@@ -50,7 +50,7 @@ def main() -> None:
            "minutes": (time.time() - t0) / 60, "summary": s.to_dict(orient="records")}
     (args.out / "baselines.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
     for r in ([] if args.no_log else s.itertuples()):
-        log_run({"stage": "baseline", "tag": r.policy, "detector": r.detector, "level": int(r.level),
+        log_run({"stage": "baseline", "tag": r.policy, "overview": data.meta.get("overview_tag", "reg_128"), "detector": r.detector, "level": int(r.level),
                  "budget_mode": r.budget_mode, "share_found": float(r.share_found), "ci_lo": float(r.ci_lo),
                  "ci_hi": float(r.ci_hi), "false_alarms": float(r.false_alarms)})
     cols = ["budget_mode", "detector", "level", "policy", "share_found", "ci_lo", "ci_hi", "fold_std", "people_found",

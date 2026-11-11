@@ -18,3 +18,11 @@ Key outcomes carried forward (see PLAN.md §0): the gate passed (val AUC 0.86–
 too informative at 512×384, 128×96 was chosen provisionally, and the block split was 0.05–0.10 AUC
 optimistic compared with held-out sites, which led to site-grouped 5-fold cross-validation.
 Paths inside these notebooks refer to the repository layout at the time they ran.
+
+## prior_v1/ (5–9 Nov 2026): runs with the ResNet-18 overview prior of notebook 02
+
+| Path | What it was | Superseded by |
+|---|---|---|
+| `notebooks/05_environment_baselines_prior_v1.ipynb` | Environment and baselines on `episodes.npz` (prior `reg_128`, executed on Colab) | `notebooks/05_environment_baselines` with `PRIOR = "ov2"` (prior from notebook 02b) |
+
+Results of these runs stay where they were written (`results/env/`, `figures/env/`), next to the v2 results in `results/env_ov2/`, `figures/env_ov2/`.

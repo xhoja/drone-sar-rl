@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (week 2 of 6, 11 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites. Next: rerun baselines and RL on the v2 prior (`05`, `06`), then the one-time test on the locked test set (`07`). Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (week 2 of 6, 11 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites. Next: rerun RL on the v2 prior (`06`), then the one-time test on the locked test set (`07`). Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Results so far
 
@@ -42,7 +42,7 @@ The gain comes from the backbone family: ConvNeXt-Tiny adds +0.08 on every fold,
 | Greedy-posterior | 0.843 | 0.909 | 0.928 |
 | *Greedy-distance with the old prior* | *0.676* | *0.791* | *0.827* |
 
-This sits above the 0.60–0.75 recall@8 band that fixed the altitude in `02`, so the room left for the RL agent shrinks (oracle ≈ 0.95). Baselines and RL are being rerun on these episodes (`data/processed/episodes_ov2.npz`); the results above for `05` and `06` still use the old prior. Full numbers: `results/overview_v2/`.
+This sits above the 0.60–0.75 recall@8 band that fixed the altitude in `02`, so the room left for the RL agent shrinks (oracle ≈ 0.95). Baselines (`05`) are rerun on these episodes (`data/processed/episodes_ov2.npz`) below; the RL results of `06` still use the old prior until its rerun. Full numbers: `results/overview_v2/`.
 
 **Cell detector (`03`).** Out-of-fold on unseen sites, evaluated against the ≥25 %-overlap target (mean ± std over 5 folds):
 
@@ -56,19 +56,20 @@ This sits above the 0.60–0.75 recall@8 band that fixed the altitude in `02`, s
 
 ImageNet pretraining is decisive: the scratch CNN barely learns from ~1,500 photos. Soft labels are best on average, but the centre rule lies within one fold-std and is chosen by the pre-registered simplicity rule; focal loss and hard negatives do not help. Once the drone looks at a cell, the detector almost always recognises the person (within-image AUC ≈ 0.98), so the open problem is *where* to look. Many of the most confident "false alarms" are unlabelled bystanders in park scenes, so measured precision is a lower bound. Platt scaling: ECE 0.040 → 0.007.
 
-**Search environment and baselines (`05`).** Share of a photo's people found within the battery (985 training-pool photos with people, cross-fitted over folds, CNN detector); the three batteries let the lawnmower sweep 16, 24 and 32 of the 48 cells:
+**Search environment and baselines (`05`, prior v2).** Share of a photo's people found within the battery (985 training-pool photos with people, cross-fitted over folds, CNN detector); the three batteries let the lawnmower sweep 16, 24 and 32 of the 48 cells. In italics: the same rule with the v1 prior of `02`:
 
 | Strategy | Battery 16 | Battery 24 | Battery 32 |
 |---|---|---|---|
 | Random | 0.141 | 0.253 | 0.290 |
 | Lawnmower (what SAR teams fly) | 0.284 | 0.474 | 0.671 |
 | Centre-first | 0.287 | 0.468 | 0.525 |
-| Greedy-overview | 0.648 | 0.731 | 0.753 |
-| **Greedy-distance** | **0.673** | **0.792** | 0.829 |
-| Greedy-posterior (belief map) | 0.665 | **0.792** | **0.830** |
+| Greedy-overview | 0.845 | 0.900 | 0.915 |
+| **Greedy-distance** | **0.848** | **0.909** | **0.928** |
+| Greedy-posterior (belief map) | 0.843 | **0.909** | **0.928** |
+| *Greedy-distance, v1 prior* | *0.673* | *0.792* | *0.829* |
 | Oracle (knows where people are) | 0.949 | 0.956 | 0.956 |
 
-Using the overview more than doubles what the sweep finds at the tightest battery. Under a battery, distance-aware rules win; with a plain visit count (E5) greedy-overview and greedy-distance become identical. The trained detector costs only 0.02–0.04 against a perfect one, but brings 1–2 false alarms per photo. The gap to the oracle (0.28 / 0.16 / 0.13) is the room left for the RL agent. Full table: `results/env/baselines.json`.
+Using the overview triples what the sweep finds at the tightest battery. Distance-aware rules still win under a battery, but by less than with the v1 prior (+0.003 to +0.013 over greedy-overview, was +0.025 to +0.076): a sharper prior already puts likely cells close together. The belief map adds nothing to a greedy rule. The trained detector costs 0.03–0.04 against a perfect one and brings 1–2 false alarms per photo. The gap to the oracle shrank to 0.100 / 0.047 / 0.028 (v1: 0.28 / 0.16 / 0.13), which is all the room left for the RL agent. Full tables: `results/env_ov2/baselines.json` (v1: `results/env/`).
 
 **Detector generalisation audit (`03b`).** At the same class mix, the chosen detector scores AP 0.987 on its training cells, 0.923 on the early-stopping fold and 0.881 on unseen sites. Early stopping removes the small post-peak drop (≤ 0.016). Most of the train–test gap comes from two folds with new terrain (GOR; BRA/JAS/TRS), so it is site shift, not memorisation. The 5 % false-alarm threshold transfers poorly (1–20 % on new sites). Soft labels beat centre labels on 4 of 5 folds (+0.031 AP), not significant with 5 folds.
 
