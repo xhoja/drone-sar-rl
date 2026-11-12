@@ -209,10 +209,11 @@ Every extension uses the same frozen perception (overview prior v2, ResNet-18 de
 | `04_yolo_detector` (tier 2) | Tiled YOLO, AP, cell scores |
 | `05_environment_baselines` | Env tests, baselines on validation, battery levels |
 | `02b_overview_v2` | Stronger overview prior (ConvNeXt-T ensemble) |
-| `06_rl_training` | PPO + REINFORCE tuning, 3 seeds, curves, ablations (+ uncertainty channel, v3) |
+| `06_rl_training` | PPO + REINFORCE tuning, 3 seeds, curves, ablations (spread plane moved to `06e`) |
 | `06b_harder_worlds` (v3) | Mosaic, time-critical, moving person |
 | `06c_planners` (v3) | MCTS, imitation + PPO fine-tuning |
 | `06d_altitude` (v3) | Altitude action |
+| `06e_uncertainty` (v3) | Overview-ensemble spread: information test, greedy-UCB, PPO + spread plane (E12) |
 | `07_final_test` | Lockbox: every final model once on test, tables, CIs, Wilcoxon |
 | `08_explain_findability` | Grad-CAM, SAM masks, RQ5 analysis |
 | `09_demo` | Gradio app + GIFs |
@@ -235,7 +236,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] Overview prior v2 (`02b`); `05` and `06` rerun on it, pixel ablation, findings (12 Nov)
 - [x] `07` built and smoke-tested (not run)
 - [ ] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (free Drive space first)
-- [ ] E: uncertainty channel (`06` §12)
+- [ ] E: uncertainty channel: `06e_uncertainty` built 12 Nov, run pending (about 45 min local)
 - [ ] A: `06b` harder worlds (start)
 
 ### Week of 16–22 Nov

@@ -12,6 +12,8 @@ skipped, so an interrupted grid resumes. CPU only; one core per run.
     python scripts/train_rl.py --tag ppo_final --algo ppo --lr 3e-4 --eval-folds 1 2 3 4 --seeds 0 1 2 --jobs 8
     # E6: no belief-map channel
     python scripts/train_rl.py --tag ppo_nobelief --algo ppo --no-belief --eval-folds 1 2 3 4 --seeds 0 1 2
+    # E12: overview-ensemble spread as an extra plane (needs episodes from scripts/build_uncertainty.py)
+    python scripts/train_rl.py --tag e12_ppo_unc --algo ppo --uncertainty --episodes data/processed/episodes_ov2u.npz
     # raw overview pixels as extra input (needs data/processed/overviews_128x96.npz from build_overviews.py)
     python scripts/train_rl.py --tag ppo_pixels --algo ppo --pixels --eval-folds 1 2 3 4 --seeds 0 1 2
 """
@@ -47,7 +49,7 @@ def _job(spec):
 
 
 def main() -> None:
-    from sar.rl import NO_BELIEF, RL_CHANNELS, WITH_PIXELS, RLConfig
+    from sar.rl import NO_BELIEF, RL_CHANNELS, WITH_PIXELS, WITH_UNC, RLConfig
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
@@ -63,6 +65,7 @@ def main() -> None:
     ap.add_argument("--no-belief", action="store_true", help="E6: drop the belief-map channel")
     ap.add_argument("--pixels", nargs="?", const=REPO / "data" / "processed" / "overviews_128x96.npz", type=Path,
                     default=None, help="add the raw 128x96 overview as input (path to build_overviews.py output)")
+    ap.add_argument("--uncertainty", action="store_true", help="E12: add the overview-ensemble spread plane")
     ap.add_argument("--no-residual", action="store_true", help="pure policy: no log(belief/cost) term in the logits")
     ap.add_argument("--beta0", type=float, default=None, help="initial weight of the log(belief/cost) term")
     ap.add_argument("--include-empty", action="store_true")
@@ -73,11 +76,13 @@ def main() -> None:
     args = ap.parse_args()
     if args.pixels and args.no_belief:
         ap.error("--pixels and --no-belief are separate ablations")
+    if args.uncertainty and (args.pixels or args.no_belief):
+        ap.error("--uncertainty is a separate ablation from --pixels / --no-belief")
     if args.pixels and not args.pixels.exists():
         ap.error(f"{args.pixels} not found: run scripts/build_overviews.py --size 128 96 on Colab first")
 
     cfg = RLConfig(algo=args.algo, detector=args.detector, include_empty=args.include_empty,
-                   channels=NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else RL_CHANNELS, residual=not args.no_residual)
+                   channels=NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else WITH_UNC if args.uncertainty else RL_CHANNELS, residual=not args.no_residual)
     for k, v in {"steps": args.steps, "lr": args.lr, "ent_coef": args.ent, "n_steps": args.n_steps,
                  "episodes_per_update": args.episodes_per_update, "eval_every": args.eval_every,
                  "beta0": args.beta0}.items():

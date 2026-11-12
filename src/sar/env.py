@@ -18,6 +18,9 @@ One episode = one HERIDAL photo seen as a 6x8 grid of 500x500 px cells.
   evaluation metric), -step_penalty per visit, -fa_penalty per false alarm.
 - **Several budgets.** ``battery_choices`` draws the battery of each episode from a list, so one
   agent can learn all levels; the ``budget`` channel tells it which one it has.
+- **Uncertainty** (optional ``uncertainty`` channel, v3 extension E, notebook 06e): the spread of the
+  overview ensemble's logits for the cell (``EpisodeData.prior_std``, calibrated-logit units), i.e.
+  how much the three overview seeds disagree. Static over the episode, like the prior.
 - **Belief map** (optional observation channel and the greedy-posterior baseline): starts at the
   overview prior; after a visit the cell's belief is combined with the detector's calibrated
   probability by Bayes' rule in odds form, and the 8 neighbours are moved by the empirical
@@ -36,7 +39,8 @@ import numpy as np
 ROWS, COLS = 6, 8
 HOME = (-0.5, -0.5)
 CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery")
-ALL_CHANNELS = CHANNELS + ("budget",)  # budget: this episode's battery / largest battery (multi-budget agents)
+ALL_CHANNELS = CHANNELS + ("budget", "uncertainty")  # budget: this episode's battery / largest battery (multi-budget agents)
+UNC_SCALE = 1.5  # uncertainty plane = min(prior_std / UNC_SCALE, 1); ~97% of training-pool cells lie below 1.5
 # "pixels" (optional, must be the last channel): the raw RGB overview, space-to-depth rearranged so each
 # grid cell carries its own PIX x PIX patch as 3*PIX*PIX planes (inverse of torch.nn.PixelShuffle(PIX)).
 PIX = 16  # overview pixels per cell side at 128x96
@@ -84,6 +88,7 @@ class EpisodeData:
     n_people: np.ndarray
     meta: dict = field(default_factory=dict)
     pixels: np.ndarray | None = None  # (N, ROWS*PIX, COLS*PIX, 3) uint8 overview, see attach_pixels
+    prior_std: np.ndarray | None = None  # (N, rows, cols) ensemble spread of the overview logit (calibrated units)
 
     def __len__(self):
         return len(self.ids)
@@ -101,7 +106,8 @@ class EpisodeData:
         np.savez_compressed(path, ids=self.ids, fold=self.fold, prior_logit=self.prior_logit, det_logit=self.det_logit,
                             det_cal_logit=self.det_cal_logit, det_thr=self.det_thr,
                             person_cells=np.packbits(self.person_cells, axis=1), n_people=self.n_people,
-                            n_slots=self.person_cells.shape[1], meta=np.array(repr(self.meta)))
+                            n_slots=self.person_cells.shape[1], meta=np.array(repr(self.meta)),
+                            **({} if self.prior_std is None else {"prior_std": self.prior_std.astype(np.float32)}))
 
     @classmethod
     def load(cls, path) -> "EpisodeData":
@@ -110,13 +116,15 @@ class EpisodeData:
         import ast
 
         return cls(d["ids"], d["fold"], d["prior_logit"], d["det_logit"], d["det_cal_logit"], d["det_thr"], pc,
-                   d["n_people"], ast.literal_eval(str(d["meta"])))
+                   d["n_people"], ast.literal_eval(str(d["meta"])),
+                   prior_std=d["prior_std"] if "prior_std" in d.files else None)
 
     def subset(self, idx) -> "EpisodeData":
         idx = np.asarray(idx)
         return EpisodeData(self.ids[idx], self.fold[idx], self.prior_logit[idx], self.det_logit[idx],
                            self.det_cal_logit[idx], self.det_thr[idx], self.person_cells[idx], self.n_people[idx],
-                           dict(self.meta), None if self.pixels is None else self.pixels[idx])
+                           dict(self.meta), None if self.pixels is None else self.pixels[idx],
+                           None if self.prior_std is None else self.prior_std[idx])
 
     def attach_pixels(self, path) -> "EpisodeData":
         """Load raw overview images (scripts/build_overviews.py --size 128 96) aligned to self.ids."""
@@ -298,6 +306,7 @@ class SearchEnv(gym.Env):
       position   one-hot of the current cell (all 0 at launch)
       reachable  1 where a visit is allowed now        cost       cost of visiting the cell now / initial battery
       battery    remaining battery / initial battery (constant plane)
+      budget     this episode's battery / largest battery     uncertainty  min(prior_std / UNC_SCALE, 1)
     """
 
     metadata = {"render_modes": []}
@@ -329,6 +338,8 @@ class SearchEnv(gym.Env):
         self.use_pixels = "pixels" in channels
         if self.use_pixels and (channels[-1] != "pixels" or data.pixels is None):
             raise ValueError("'pixels' must be the last channel and needs data.attach_pixels(...)")
+        if "uncertainty" in channels and data.prior_std is None:
+            raise ValueError("'uncertainty' channel needs episodes with prior_std (scripts/build_uncertainty.py)")
         self.data, self.detector, self.channels = data, detector, tuple(channels)
         self.belief_model = belief or BeliefModel()
         self.battery0 = float(battery) if budget_mode == "battery" else float(max_visits)
@@ -354,6 +365,8 @@ class SearchEnv(gym.Env):
         self.idx, self.flip = int(i), flip
         self.image_id = str(d.ids[i])
         self.prior = _sigmoid(f(d.prior_logit[i]).ravel().astype(np.float64))
+        self.prior_std = (np.zeros(ROWS * COLS) if d.prior_std is None
+                          else f(d.prior_std[i]).ravel().astype(np.float64))
         pcells = f(d.person_cells[i, : max(int(d.n_people[i]), 0)]).reshape(-1, ROWS * COLS)
         self.person_cells = pcells
         self.n_people = len(pcells)
@@ -465,6 +478,8 @@ class SearchEnv(gym.Env):
                 v = mask
             elif ch == "cost":
                 v = np.minimum(self.costs() / self.battery0, 1.0)
+            elif ch == "uncertainty":
+                v = np.minimum(self.prior_std / UNC_SCALE, 1.0)
             elif ch == "budget":
                 v = np.full(ROWS * COLS, min(self.battery0 / self.budget_scale, 1.0))
             else:  # battery

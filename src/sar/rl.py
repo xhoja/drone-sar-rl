@@ -39,6 +39,7 @@ LEVELS = (16, 24, 32)
 RL_CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery", "budget")
 NO_BELIEF = tuple(c for c in RL_CHANNELS if c != "belief")  # E6 ablation
 WITH_PIXELS = RL_CHANNELS + ("pixels",)  # raw-overview ablation: does the policy find cues the prior missed?
+WITH_UNC = RL_CHANNELS + ("uncertainty",)  # E12: overview-ensemble spread as an extra plane (notebook 06e)
 
 
 class PixelEncoder(nn.Module):

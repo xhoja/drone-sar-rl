@@ -78,6 +78,7 @@ Icon?
 results/rl/**/model.zip
 results/rl/**/model.pt
 !data/processed/episodes_ov2.npz
+!data/processed/episodes_ov2u.npz
 !results/overview_v2/*/oof.npz
 !data/processed/test_episodes_ov2.npz
 !results/block_detector/*/oof.npz

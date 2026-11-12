@@ -4,7 +4,10 @@
 Nothing is trained or tuned here. Every model was chosen on the training pool only:
 - overview prior: the chosen v2 ensemble (results/overview_v2/choice_v2.json, ConvNeXt-T, 3 seeds).
   Each of its 15 fold models (5 outer folds x 3 seeds) scores every test photo with the 4-flip TTA;
-  the test logit is their mean. Platt scaling is fitted once on the training pool's out-of-fold
+  the test logit is their mean. The ensemble spread (v3 extension E) is the sd over the 3 seeds
+  within each outer fold, averaged over the 5 folds, times the Platt slope, matching the
+  out-of-fold spread of scripts/build_uncertainty.py (sd over 3 seeds of one fold model each).
+  Platt scaling is fitted once on the training pool's out-of-fold
   ensemble logits (all 5 folds) and applied unchanged to the test logits.
 - cell detector: results/detector/choice.json (ResNet-18). Its 5 fold models score every test cell
   with TTA; the test logit is their mean and the threshold is the mean of the 5 fold thresholds
@@ -47,18 +50,18 @@ LOCKBOX_FOLD = 5
 
 
 def overview_scores(images, ov_ckpt: Path, tags, device):
-    z, n = 0.0, 0
-    for tag in tags:
+    """Mean logit of all len(tags) x K fold models, and the per-fold sd over seeds averaged over folds."""
+    zs = np.zeros((len(tags), K, len(images), ROWS, COLS), np.float32)
+    for s, tag in enumerate(tags):
         for k in range(K):
             ck = torch.load(ov_ckpt / tag / f"fold{k}.pt", map_location=device)
             cfg = ck["config"]
             model = OverviewFCN((ROWS, COLS), pretrained=False, dropout=cfg["dropout"], arch=cfg.get("arch", "resnet18")).to(device)
             model.load_state_dict(ck["state_dict"])
-            z = z + ov_predict(model, images, device, tuple(cfg["input_size"]), tta=True)
-            n += 1
+            zs[s, k] = ov_predict(model, images, device, tuple(cfg["input_size"]), tta=True)
             del model
-    print(f"  overview: mean of {n} fold models ({', '.join(tags)}), 4-flip TTA")
-    return (z / n).astype(np.float32)
+    print(f"  overview: mean of {zs.shape[0] * K} fold models ({', '.join(tags)}), 4-flip TTA")
+    return zs.mean((0, 1)), zs.std(0, ddof=1).mean(0)
 
 
 def detector_scores(root: Path, ids, det_ckpt: Path, tag: str, device, workers=2):
@@ -144,7 +147,7 @@ def main() -> None:
     dz = np.load(REPO / "results" / "detector" / det_tag / "oof.npz", allow_pickle=True)
     a_det, b_det = fit_platt(dz["logits"], dz["overlap25"])
 
-    prior_raw = overview_scores(images, args.ov_ckpt, ov_tags, device)
+    prior_raw, prior_sd_raw = overview_scores(images, args.ov_ckpt, ov_tags, device)
     det_raw, det_thr, fold_thr = detector_scores(args.root, ids, args.det_ckpt, det_tag, device, args.workers)
     prior = a_ov * prior_raw + b_ov
     det_cal = a_det * det_raw + b_det
@@ -156,9 +159,11 @@ def main() -> None:
             "people_rule": "cells holding >= 25% of the box", "split": "test lockbox", "fold": LOCKBOX_FOLD,
             "n_photos": int(len(ids)), "n_people": int(npeople.sum()), "clean_ids": sorted(str(i) for i in ids if i in clean),
             "platt_overview": [float(a_ov), float(b_ov)], "platt_detector": [float(a_det), float(b_det)],
-            "detector_threshold": float(det_thr)}
+            "detector_threshold": float(det_thr),
+            "prior_std": "Platt slope x (sd over seeds within each fold model, mean over 5 folds)"}
     d = EpisodeData(ids, np.full(len(ids), LOCKBOX_FOLD), prior.astype(np.float32), det_raw.astype(np.float32),
-                    det_cal.astype(np.float32), np.full(len(ids), det_thr, np.float32), pc, npeople, meta)
+                    det_cal.astype(np.float32), np.full(len(ids), det_thr, np.float32), pc, npeople, meta,
+                    prior_std=(abs(a_ov) * prior_sd_raw).astype(np.float32))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     d.save(args.out)
 

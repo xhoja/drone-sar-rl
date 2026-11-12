@@ -11,6 +11,7 @@ Every policy is a callable ``policy(env) -> action`` that only uses what a real 
 | greedy_overview   | overview probability                                                          |
 | greedy_distance   | overview probability / battery cost (expected people per unit of battery)     |
 | greedy_posterior  | belief-map probability / battery cost                                         |
+| greedy_ucb(k)     | belief shifted by k ensemble spreads, sigmoid(logit b + k*sd) / cost (06e)     |
 | oracle            | undiscovered detectable people / cost (knows the answer; not reachable)       |
 | rollout           | belief + value of a greedy-posterior rollout after the visit (one-step lookahead)|
 
@@ -93,6 +94,25 @@ class GreedyPosterior:
 
     def __call__(self, env):
         return _best(env.belief / env.costs(), env.action_masks())
+
+
+class GreedyUCB:
+    """Greedy-posterior with the overview ensemble's spread (v3 extension E, notebook 06e).
+
+    score = sigmoid(logit(belief) + kappa * prior_std) / cost. kappa > 0 is optimism under
+    uncertainty (upper confidence bound: look where the ensemble disagrees), kappa < 0 is caution
+    (trust only cells the ensemble agrees on), kappa = 0 is greedy-posterior. kappa is tuned on
+    fold 0 only. Needs episodes with ``prior_std``.
+    """
+
+    def __init__(self, kappa: float):
+        self.kappa = float(kappa)
+        self.name = f"greedy_ucb_{kappa:+g}"
+
+    def __call__(self, env):
+        b = np.clip(env.belief, 1e-6, 1 - 1e-6)
+        z = np.log(b / (1 - b)) + self.kappa * env.prior_std
+        return _best(1 / (1 + np.exp(-z)) / env.costs(), env.action_masks())
 
 
 class OraclePolicy:
