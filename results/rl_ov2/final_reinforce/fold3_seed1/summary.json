@@ -1,0 +1,19 @@
+{
+ "eval_fold": 3,
+ "train_folds": [
+  0,
+  1,
+  2,
+  4
+ ],
+ "seed": 1,
+ "algo": "reinforce",
+ "minutes": 1.174592916170756,
+ "share_by_level": {
+  "16": 0.9211956521739131,
+  "24": 0.9375,
+  "32": 0.9375
+ },
+ "final_train_share": 0.8619494942891798,
+ "final_eval_share": 0.9344444444444444
+}
