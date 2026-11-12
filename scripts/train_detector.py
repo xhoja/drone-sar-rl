@@ -13,6 +13,8 @@ Writes results/detector/<tag>/{metrics.json, oof.npz} and one row of results/run
     python scripts/train_detector.py --tag scratch_centre --arch scratch --lr-head 3e-3
     python scripts/train_detector.py --tag r18_overlap25 --rule overlap25
     python scripts/train_detector.py --tag r18_overlap25_focal_hn --rule overlap25 --loss focal --hard-negatives
+    # v3 (notebook 03c): mid-altitude block detector on 3x4 blocks of 2x2 cells
+    python scripts/train_detector.py --tag blk_r18 --table blocks.csv --grid 3 4 --out results/block_detector
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ def cell_metrics(z, y, thr):
 
 
 def main() -> None:
+    global ROWS, COLS
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
     ap.add_argument("--arch", default="resnet18", choices=("resnet18", "scratch"))
@@ -64,10 +67,13 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-tta", action="store_true")
     ap.add_argument("--data", type=Path, default=REPO / "data" / "processed")
+    ap.add_argument("--table", default="cells.csv", help="label table in --data (blocks.csv for the block detector)")
+    ap.add_argument("--grid", type=int, nargs=2, default=(ROWS, COLS), metavar=("ROWS", "COLS"))
     ap.add_argument("--ckpt-dir", type=Path, default=None,
                     help="Drive folder: fold checkpoints + finished-fold results; reruns resume from it")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "detector")
     args = ap.parse_args()
+    ROWS, COLS = args.grid
 
     cfg = DetectorConfig(arch=args.arch, rule=args.rule, loss=args.loss, hard_negatives=args.hard_negatives,
                          input_size=args.input_size, workers=args.workers, seed=args.seed)
@@ -76,7 +82,7 @@ def main() -> None:
     if args.max_epochs:
         cfg.max_epochs = args.max_epochs
 
-    cells = pd.read_csv(args.data / "cells.csv")
+    cells = pd.read_csv(args.data / args.table)
     cells = cells[cells.split == "train"].sort_values(["image_id", "row", "col"]).reset_index(drop=True)  # lockbox excluded
     ids = cells.image_id.values[::ROWS * COLS]
     assert len(cells) == len(ids) * ROWS * COLS

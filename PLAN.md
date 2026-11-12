@@ -48,7 +48,12 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Extra RL ablations | Pure network for 1M steps; residual PPO + raw 128×96 overview pixels (`train_rl.py --pixels`) | 2026-11-09 |
 | Proposal abstract | One page, five required fields, Option D: <https://claude.ai/artifact/NgGBVKohL2jJB1DtL4j3Hr> | 2026-11-09 |
 
-**Pending:** whether to retrain anything to raise accuracy (see §10, week 3), YOLO (04) run or not.
+| Overview prior v2 | ConvNeXt-T, overlap25 labels, TTA, 3-seed ensemble (`02b`): greedy share .766 → .894; frozen (logit mixes gave no gain) | 2026-11-11 |
+| RL on prior v2 (`06`) | PPO .825 / .900 / .916 ties every greedy rule and the rollout planner (no Holm-significant difference); makes greedy-posterior's choices on ~790/817 photos. Belief map, raw pixels, longer training add nothing; without the greedy term −.05 to −.08. Oracle gap .10 / .05 / .03 | 2026-11-12 |
+| Lockbox notebook (`07`) | Built and smoke-tested (`score_test.py` + local RL part); **not run** until the v3 extensions below are frozen, so the test set is read once for everything | 2026-11-12 |
+| **v3 scope** | The null result becomes the question: *when does learning beat hand-written search and planning?* Extensions A (harder worlds), B (planner ladder + distillation), C (altitude action), D (findability), E (uncertainty channel), G (demo). See §7b | 2026-11-12 |
+
+**Pending:** YOLO (`04`) run or not (Drive space, T4 time).
 
 ---
 
@@ -59,6 +64,8 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 - **RQ3 (detector in the loop).** How much search performance is lost when the oracle detector is replaced by the trained CNN, and does a calibrated belief map recover part of it?
 - **RQ4 (design choices).** ResNet-18 vs. scratch CNN vs. tiled YOLO as detector; PPO vs. REINFORCE as learner.
 - **RQ5 (findability, tier 2).** Which person properties (pixel area, contrast with background, pose, occlusion; from SAM masks) predict whether a person is visible in the overview and found by the agent?
+- **RQ6 (when does learning pay off?, v3).** As the search problem gets harder in realistic ways (larger area, time-critical survival reward, a moving person, a choice of flying altitude), where does a learned policy overtake the greedy rules, and where does it still lose to explicit planning (rollout, MCTS)?
+- **RQ7 (learning to plan, v3).** Can a network distilled from a planner (imitation, then PPO fine-tuning) keep the planner's quality at a fraction of its decision time?
 
 ---
 
@@ -156,6 +163,18 @@ Ordered by expected gain per hour. Each lever is tried on validation folds and k
 
 SAM masks are generated from the ground-truth boxes (no mask labels exist), checked by eye on a sample of 50, and used for analysis and figures, not as training targets. Segmentation as a trained model is not planned: with box-only labels it would add cost without answering a research question.
 
+### 7b. v3 extensions (decided 2026-11-12)
+Every extension uses the same frozen perception (overview prior v2, ResNet-18 detector) and the same cross-fitted protocol as `06` (tune on fold 0, report folds 1–4 × 3 seeds, paired tests with Holm). The lockbox (`07`) evaluates the chosen agent of each extension once, after all of them are frozen.
+
+| Id | Extension | What changes | Notebook |
+|---|---|---|---|
+| E | Uncertainty channel | Spread of the overview ensemble per cell (3 seeds OOF; 15 fold models on test) as an extra observation plane | `06` §12 |
+| A | Harder worlds | (A1) 2×2 photo mosaic = 12×16 grid, battery scaled; (A2) time-critical reward: a find at battery used b is worth exp(−b/τ); (A3) moving person: random walk between visits, belief diffused accordingly. Oracle gap, RL vs. greedy vs. rollout per world | `06b` |
+| B | Planner ladder | Monte-Carlo tree search on the belief (POMCP-style, sampled people from the belief); imitation of rollout/MCTS (behaviour cloning + DAgger) then PPO fine-tuning; quality vs. decision time | `06c` |
+| C | Altitude action | Second detector on 2×2-cell blocks at half resolution (mid altitude, nested 5-fold, `03c`); action set = 48 low visits + 12 block scans (cheaper per area, coarser); a find still needs a low visit | `03c`, `06d` |
+| D | Findability | SAM box-prompted masks; person area, contrast, local clutter vs. overview score, detector score and found-rate (logistic model, per-site) | `08` |
+| G | Demo | Gradio app + GIFs: lawnmower / greedy / RL side by side on test photos, belief map live | `09` |
+
 ---
 
 ## 8. Experiments
@@ -170,6 +189,10 @@ SAM masks are generated from the ground-truth boxes (no mask labels exist), chec
 | E6 | Belief map + uncertainty channel on vs. off | RQ3 |
 | E7 | Grad-CAM, visit heatmaps, 5 animated episodes | RQ2 |
 | E8 | Findability: person area/contrast vs. overview score and found-rate | RQ5 |
+| E9 | Harder worlds A1–A3: RL vs. greedy vs. rollout vs. oracle, per world and battery | RQ6 |
+| E10 | Planner ladder: rollout, MCTS (several budgets), distilled policy, distilled + PPO; share found vs. ms per decision | RQ6, RQ7 |
+| E11 | Altitude action: block-scan detector AP; agent with vs. without scans | RQ6 |
+| E12 | Uncertainty channel on vs. off | RQ3 |
 
 ---
 
@@ -181,9 +204,15 @@ SAM masks are generated from the ground-truth boxes (no mask labels exist), chec
 | `01_data_cleaning_preprocessing` | Audit, cleaning, duplicates, labels, folds, overviews, patches (§3) |
 | `02_overview_model` | 5-fold overview model, size choice, calibration, learning curve, Grad-CAM |
 | `03_cell_detector` | ResNet-18 vs. scratch, toolkit ablations, thresholds, error gallery, OOF scores |
+| `03b_detector_overfitting` | Generalisation audit of the detector |
+| `03c_block_detector` (v3) | Mid-altitude block detector for the altitude action |
 | `04_yolo_detector` (tier 2) | Tiled YOLO, AP, cell scores |
 | `05_environment_baselines` | Env tests, baselines on validation, battery levels |
-| `06_rl_training` | PPO + REINFORCE tuning, 3 seeds, curves |
+| `02b_overview_v2` | Stronger overview prior (ConvNeXt-T ensemble) |
+| `06_rl_training` | PPO + REINFORCE tuning, 3 seeds, curves, ablations (+ uncertainty channel, v3) |
+| `06b_harder_worlds` (v3) | Mosaic, time-critical, moving person |
+| `06c_planners` (v3) | MCTS, imitation + PPO fine-tuning |
+| `06d_altitude` (v3) | Altitude action |
 | `07_final_test` | Lockbox: every final model once on test, tables, CIs, Wilcoxon |
 | `08_explain_findability` | Grad-CAM, SAM masks, RQ5 analysis |
 | `09_demo` | Gradio app + GIFs |
@@ -202,18 +231,22 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] RL: tuning, cross-fitted PPO + REINFORCE × 3 seeds, ablations, paired tests (`06`)
 - [x] Proposal abstract (one page)
 
-### Week of 9–15 Nov: extra evidence
-- [ ] Pure policy for 1M steps; residual PPO + raw overview pixels (needs `overviews_128x96.npz` from Colab); add as section 11 of `06`
-- [ ] Decide which accuracy levers to try (week 3)
+### Week of 9–15 Nov
+- [x] Overview prior v2 (`02b`); `05` and `06` rerun on it, pixel ablation, findings (12 Nov)
+- [x] `07` built and smoke-tested (not run)
+- [ ] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (free Drive space first)
+- [ ] E: uncertainty channel (`06` §12)
+- [ ] A: `06b` harder worlds (start)
 
-### Week of 16–22 Nov: raise accuracy (only levers chosen from evidence)
-- [ ] Candidates: detector with soft labels; 192×144 overview; YOLO detector (`04`); 5-fold ensemble + TTA on test
-- [ ] Rebuild episodes with any new scores and rerun `05`/`06` locally (about 30 min)
+### Week of 16–22 Nov
+- [ ] A: finish `06b`
+- [ ] B: `06c` MCTS + distillation
+- [ ] C: `06d` altitude environment + agent (needs `03c` OOF)
+- [ ] D: `08` analysis (needs SAM masks)
 
-### Week of 23–29 Nov: lockbox test and error analysis
-- [ ] `07_final_test`: final models once on the 26 clean test photos (main) and full test (flagged); CIs, paired tests
-- [ ] Error analysis: hard sites (GOR, fold 2), white-rock terrain, crowds, false alarms on bystanders
-- [ ] Gradio demo + search GIFs (`09`)
+### Week of 23–29 Nov: lockbox test
+- [ ] Extend `07` / `score_test.py` to the v3 agents (uncertainty, block detector), freeze, run once
+- [ ] G: `09` Gradio demo + GIFs
 
 ### Week of 30 Nov–6 Dec: report and slides
 - [ ] Report, 4–6 pages PDF: method, experiments, results, discussion, limitations
@@ -237,7 +270,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 | Colab limits | Disconnects, GPU quota | Checkpoints to Drive; Kaggle (30 GPU h/week) |
 | Falling behind | < 70 % of a week done | Cut list |
 
-**Cut order:** tier 3 → SAM/findability → YOLO → Gradio (keep GIFs) → E5 → REINFORCE → scratch CNN. **Never cut:** lockbox test, 5-fold CV, early stopping, ensemble detector, PPO, battery budget, all baselines, 3 seeds, CIs, data notebook, animations.
+**Cut order (v3):** C altitude → A3 moving person → B distillation → YOLO → Gradio app (keep GIFs). **Never cut:** lockbox test, 5-fold CV, early stopping, ensemble detector, PPO, battery budget, all baselines, 3 seeds, CIs, data notebook, animations.
 
 ---
 
