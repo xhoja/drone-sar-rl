@@ -85,6 +85,9 @@ class RLConfig:
     # network
     residual: bool = True  # logits = beta * log(belief / cost) + learned correction (starts as greedy-posterior)
     beta0: float = 5.0
+    # harder worlds (notebook 06b): time-critical reward exp(-battery used / tau); moving people
+    tau: float | None = None
+    move_rate: float = 0.0
     # bookkeeping
     seed: int = 0
     eval_every: int = 50_000
@@ -115,8 +118,9 @@ class GridEncoder(nn.Module):
     """
 
     def __init__(self, in_ch: int, width: int = 32, channels=None, residual: bool = False, beta0: float = 5.0,
-                 pix_feats: int = 16):
+                 pix_feats: int = 16, grid_shape=(ROWS, COLS)):
         super().__init__()
+        self.grid_shape = tuple(int(v) for v in grid_shape)
         self.residual = residual
         self.pixels = channels is not None and "pixels" in channels
         if self.pixels:  # in_ch counts the planes only; the pixel encoder adds pix_feats per cell
@@ -135,7 +139,7 @@ class GridEncoder(nn.Module):
         )
         self.ctx = nn.Linear(2 * width, width)
         self.score = nn.Sequential(nn.Conv2d(in_ch + 2 * width, width, 1), nn.ReLU(), nn.Conv2d(width, 1, 1))
-        self.n_cells = ROWS * COLS
+        self.n_cells = self.grid_shape[0] * self.grid_shape[1]
         self.out_dim = self.n_cells + 2 * width
         if residual:
             nn.init.zeros_(self.score[-1].weight)
@@ -146,7 +150,7 @@ class GridEncoder(nn.Module):
             x = torch.cat([x[:, : self.n_planes], self.pix_enc(x[:, self.n_planes:])], 1)
         h = self.conv(x)
         g = torch.cat([h.mean((2, 3)), h.amax((2, 3))], 1)
-        c = torch.relu(self.ctx(g))[:, :, None, None].expand(-1, -1, ROWS, COLS)
+        c = torch.relu(self.ctx(g))[:, :, None, None].expand(-1, -1, h.shape[2], h.shape[3])
         logits = self.score(torch.cat([x, h, c], 1)).flatten(1)
         if self.residual:
             heur = torch.log(x[:, self.i_b] + 1e-4) - torch.log(x[:, self.i_c] + 1e-4)
@@ -166,9 +170,9 @@ class _Slice(nn.Module):
 class GridNet(nn.Module):
     """Encoder -> cell logits (policy) and a value head on the context; used by REINFORCE."""
 
-    def __init__(self, in_ch: int, channels=None, residual: bool = False, beta0: float = 5.0):
+    def __init__(self, in_ch: int, channels=None, residual: bool = False, beta0: float = 5.0, grid_shape=(ROWS, COLS)):
         super().__init__()
-        self.enc = GridEncoder(in_ch, channels=channels, residual=residual, beta0=beta0)
+        self.enc = GridEncoder(in_ch, channels=channels, residual=residual, beta0=beta0, grid_shape=grid_shape)
         n = self.enc.n_cells
         self.v = nn.Sequential(_Slice(n), nn.Linear(self.enc.out_dim - n, 64), nn.ReLU(), nn.Linear(64, 1))
 
@@ -186,7 +190,8 @@ def sb3_policy_kwargs(cfg: "RLConfig") -> dict:
 
     class GridExtractor(BaseFeaturesExtractor):
         def __init__(self, observation_space, channels=None, residual=False, beta0=5.0):
-            enc = GridEncoder(observation_space.shape[0], channels=channels, residual=residual, beta0=beta0)
+            enc = GridEncoder(observation_space.shape[0], channels=channels, residual=residual, beta0=beta0,
+                              grid_shape=observation_space.shape[1:])
             super().__init__(observation_space, enc.out_dim)
             self.enc = enc
 
@@ -204,7 +209,7 @@ def sb3_policy_class():
     class GridPolicy(MaskableActorCriticPolicy):
         def _build(self, lr_schedule):
             super()._build(lr_schedule)
-            n = ROWS * COLS
+            n = self.features_extractor.enc.n_cells
             fd = self.features_extractor.features_dim
             self.action_net = _Slice(0, n)
             self.value_net = nn.Sequential(_Slice(n), nn.Linear(fd - n, 64), nn.ReLU(), nn.Linear(64, 1))
@@ -218,14 +223,19 @@ def sb3_policy_class():
 # ---------------------------------------------------------------------------
 
 
+def level_battery(data: EpisodeData, level: int) -> float:
+    """Battery of a level (lawnmower cell count) on the episodes' own grid."""
+    return lawnmower_battery(level, rows=data.prior_logit.shape[1], cols=data.prior_logit.shape[2])
+
+
 def make_env(data: EpisodeData, idx, cfg: RLConfig, belief: BeliefModel, battery=None, seed=None, augment=None):
     """Training env (battery drawn from the levels) or, with battery=..., an evaluation env at one level."""
-    batteries = [lawnmower_battery(L) for L in cfg.levels]
+    batteries = [level_battery(data, L) for L in cfg.levels]
     return SearchEnv(data, battery=battery, indices=idx, detector=cfg.detector, belief=belief,
                      channels=cfg.channels, step_penalty=0.0, reward_mode="share",
                      augment=cfg.augment if augment is None else augment,
                      battery_choices=None if battery is not None else batteries, budget_scale=max(batteries),
-                     seed=seed)
+                     seed=seed, tau=getattr(cfg, "tau", None), move_rate=getattr(cfg, "move_rate", 0.0))
 
 
 def episode_indices(data: EpisodeData, folds, include_empty=False) -> np.ndarray:
@@ -267,13 +277,15 @@ def evaluate_policy(policy, data, idx, cfg: RLConfig, belief, levels=None, flips
 
     rows = []
     for L in levels or cfg.levels:
-        env = make_env(data, idx, cfg, belief, battery=lawnmower_battery(L), augment=False)
+        env = make_env(data, idx, cfg, belief, battery=level_battery(data, L), augment=False)
         rows += [{**r, "level": L} for r in evaluate(env, policy, idx, flips=flips)]
     return rows
 
 
 def mean_share(rows) -> float:
-    v = [r["share_found"] for r in rows if r["n_people"] > 0]
+    """Mean of the world's score over photos with people: share found, or the survival-weighted share (tau set)."""
+    key = "survival" if rows and "survival" in rows[0] else "share_found"
+    v = [r[key] for r in rows if r["n_people"] > 0]
     return float(np.mean(v)) if v else float("nan")
 
 
@@ -286,7 +298,8 @@ def train_reinforce(data, train_idx, cfg: RLConfig, belief, on_eval=None, log=pr
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     envs = [make_env(data, train_idx, cfg, belief, seed=cfg.seed * 1000 + k) for k in range(cfg.n_envs)]
-    net = GridNet(len(cfg.channels), cfg.channels, cfg.residual, cfg.beta0)
+    net = GridNet(len(cfg.channels), cfg.channels, cfg.residual, cfg.beta0, data.prior_logit.shape[1:])
+    cfg.extra["grid_shape"] = list(data.prior_logit.shape[1:])
     opt = torch.optim.Adam(net.parameters(), lr=cfg.lr)
     steps, next_eval, history = 0, cfg.eval_every, []
     while steps < cfg.steps:
@@ -398,6 +411,9 @@ def run(data: EpisodeData, cfg: RLConfig, eval_fold: int, out: Path, train_folds
     train_folds = [f for f in folds if f != eval_fold] if train_folds is None else list(train_folds)
     tr = episode_indices(data, train_folds, cfg.include_empty)
     ev = episode_indices(data, [eval_fold], include_empty=False)
+    if "eval_groupings" in data.meta:  # photo mosaics (06b): score only the fixed evaluation groupings
+        ev = ev[np.isin(np.char.partition(data.ids[ev].astype(str), ":")[:, 0],
+                        [f"g{g}" for g in data.meta["eval_groupings"]])]
     belief = BeliefModel.fit(data.cell_people[np.isin(data.fold, train_folds)])
     rng = np.random.default_rng(1234)
     tr_s = rng.choice(episode_indices(data, train_folds), size=min(cfg.eval_photos, len(tr)), replace=False)
@@ -428,6 +444,8 @@ def run(data: EpisodeData, cfg: RLConfig, eval_fold: int, out: Path, train_folds
     summ = {"eval_fold": eval_fold, "train_folds": train_folds, "seed": cfg.seed, "algo": cfg.algo,
             "minutes": (time.time() - t0) / 60,
             "share_by_level": {int(L): float(g.share_found.mean()) for L, g in df[df.n_people > 0].groupby("level")},
+            **({"survival_by_level": {int(L): float(g.survival.mean()) for L, g in df[df.n_people > 0].groupby("level")}}
+               if "survival" in df else {}),
             "final_train_share": hist[-1]["train_share"] if hist else None,
             "final_eval_share": hist[-1]["eval_share"] if hist else None}
     (out / "config.json").write_text(json.dumps(asdict(cfg), indent=1, default=list) + "\n")
@@ -446,7 +464,8 @@ def load_policy(run_dir: Path, data_channels=None):
         from sb3_contrib import MaskablePPO
 
         return SB3Policy(MaskablePPO.load(run_dir / "model.zip", device="cpu")), cfg
-    net = GridNet(len(cfg["channels"]), cfg["channels"], cfg.get("residual", False), cfg.get("beta0", 5.0))
+    net = GridNet(len(cfg["channels"]), cfg["channels"], cfg.get("residual", False), cfg.get("beta0", 5.0),
+                  cfg.get("extra", {}).get("grid_shape", (ROWS, COLS)))
     net.load_state_dict(torch.load(run_dir / "model.pt", map_location="cpu"))
     return TorchPolicy(net), cfg
 

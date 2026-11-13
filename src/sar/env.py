@@ -26,6 +26,14 @@ One episode = one HERIDAL photo seen as a 6x8 grid of 500x500 px cells.
   probability by Bayes' rule in odds form, and the 8 neighbours are moved by the empirical
   co-occurrence lift (people come in groups), see :class:`BeliefModel`.
 
+- **Harder worlds** (v3 extension A, notebook 06b). The grid size is read from the episodes, so a
+  2x2 photo mosaic (12x16 cells, :func:`sar.worlds.make_mosaics`) runs in the same environment (A1).
+  ``tau`` makes the search time-critical: a find at battery used b is worth exp(-b/tau) (A2).
+  ``move_rate`` makes people move: after every visit each person not yet found steps to a random
+  one of its 8 neighbouring cells with probability 1 - exp(-move_rate * battery spent), revisits are
+  allowed, the detector's outcome follows the people, and the belief map is diffused with the same
+  random walk (A3).
+
 Everything is numpy: an episode step costs microseconds, so RL trains on CPU.
 """
 
@@ -207,6 +215,51 @@ def distances_from(pos) -> np.ndarray:
 HOME_DIST = distances_from(HOME)
 
 
+class Grid:
+    """Geometry of a rows x cols search grid: cell centres, launch point, neighbours, sweep order.
+
+    The module constants (CENTRES, HOME_DIST, NEIGHBOURS) are the 6x8 instance; get one with
+    :func:`grid` (cached per shape).
+    """
+
+    def __init__(self, rows: int, cols: int):
+        self.rows, self.cols, self.n = int(rows), int(cols), int(rows) * int(cols)
+        self.centres = np.stack(np.meshgrid(np.arange(rows), np.arange(cols), indexing="ij"), -1).reshape(-1, 2).astype(np.float64)
+        self.home_dist = self.distances_from(HOME)
+        self.nb_a, self.nb_b = _neighbour_pairs(rows, cols)
+        self.neighbours = [self.nb_b[self.nb_a == i] for i in range(self.n)]
+        self.order = lawnmower_order(rows, cols)
+        # random-walk kernel of a moving person: one of the 8 neighbours, uniformly; a step off the grid = stay
+        W = np.zeros((self.n, self.n))
+        for i in range(self.n):
+            r, c = divmod(i, cols)
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    if dr or dc:
+                        rr, cc = r + dr, c + dc
+                        j = rr * cols + cc if (0 <= rr < rows and 0 <= cc < cols) else i
+                        W[i, j] += 1 / 8
+        self.walk = W
+        self.moves = np.array([(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc])
+
+    @property
+    def shape(self):
+        return self.rows, self.cols
+
+    def distances_from(self, pos) -> np.ndarray:
+        return np.hypot(self.centres[:, 0] - pos[0], self.centres[:, 1] - pos[1])
+
+
+_GRIDS: dict = {}
+
+
+def grid(rows: int = ROWS, cols: int = COLS) -> Grid:
+    key = (int(rows), int(cols))
+    if key not in _GRIDS:
+        _GRIDS[key] = Grid(*key)
+    return _GRIDS[key]
+
+
 def lawnmower_order(rows: int = ROWS, cols: int = COLS) -> np.ndarray:
     """Boustrophedon sweep from the launch corner along the long side: row 0 left->right, row 1 right->left, ..."""
     order = []
@@ -216,20 +269,21 @@ def lawnmower_order(rows: int = ROWS, cols: int = COLS) -> np.ndarray:
     return np.array(order)
 
 
-def path_cost(cells, return_home: bool = True) -> float:
+def path_cost(cells, return_home: bool = True, rows: int = ROWS, cols: int = COLS) -> float:
     """Battery used by visiting `cells` (flat indices) in order from the launch point."""
+    centres = grid(rows, cols).centres
     pos, total = HOME, 0.0
     for a in cells:
-        total += 1 + float(np.hypot(CENTRES[a, 0] - pos[0], CENTRES[a, 1] - pos[1]))
-        pos = CENTRES[a]
+        total += 1 + float(np.hypot(centres[a, 0] - pos[0], centres[a, 1] - pos[1]))
+        pos = centres[a]
     if return_home and len(cells):
         total += float(np.hypot(pos[0] - HOME[0], pos[1] - HOME[1]))
     return total
 
 
-def lawnmower_battery(n_cells: int, return_home: bool = True) -> float:
+def lawnmower_battery(n_cells: int, return_home: bool = True, rows: int = ROWS, cols: int = COLS) -> float:
     """Battery that lets the lawnmower sweep exactly its first n_cells cells (and fly home)."""
-    return path_cost(lawnmower_order()[:n_cells], return_home) + 1e-6
+    return path_cost(lawnmower_order(rows, cols)[:n_cells], return_home, rows, cols) + 1e-6
 
 
 # ---------------------------------------------------------------------------
@@ -277,17 +331,19 @@ class BeliefModel:
         """labels: (N, rows, cols) cell labels (> 0 = positive) of the training folds only."""
         y = (labels.reshape(len(labels), -1) > 0)
         base = float(y.mean())
-        ya, yb = y[:, NB_A], y[:, NB_B]
+        g = grid(*labels.shape[1:])
+        ya, yb = y[:, g.nb_a], y[:, g.nb_b]
         p_n = yb.mean()
         lp = (yb & ya).sum() / max(ya.sum(), 1) / max(p_n, _EPS)
         ln = (yb & ~ya).sum() / max((~ya).sum(), 1) / max(p_n, _EPS)
         return cls(base, float(lp), float(ln))
 
-    def update(self, belief: np.ndarray, visited: np.ndarray, a: int, q: float) -> None:
+    def update(self, belief: np.ndarray, visited: np.ndarray, a: int, q: float, neighbours=None) -> None:
         """In-place update of a flat belief after visiting cell a with calibrated detector probability q."""
         bc = _prob(_odds(belief[a]) * _odds(q) / _odds(self.base_rate))
         belief[a] = bc
-        nb = NEIGHBOURS[a][~visited[NEIGHBOURS[a]]]
+        nbs = (neighbours or NEIGHBOURS)[a]
+        nb = nbs[~visited[nbs]]
         if len(nb):
             belief[nb] = _prob(_odds(belief[nb]) * (bc * self.lift_pos + (1 - bc) * self.lift_neg))
 
@@ -315,7 +371,8 @@ class SearchEnv(gym.Env):
                  belief: BeliefModel | None = None, channels=CHANNELS, return_home: bool = True,
                  budget_mode: str = "battery", max_visits: int | None = None, step_penalty: float = 0.05,
                  fa_penalty: float = 0.0, augment: bool = False, sequential: bool = False, seed: int | None = None,
-                 battery_choices=None, reward_mode: str = "people", budget_scale: float | None = None):
+                 battery_choices=None, reward_mode: str = "people", budget_scale: float | None = None,
+                 tau: float | None = None, move_rate: float = 0.0):
         super().__init__()
         if detector not in ("cnn", "oracle"):
             raise ValueError("detector must be 'cnn' or 'oracle'")
@@ -328,6 +385,8 @@ class SearchEnv(gym.Env):
             battery = battery_choices[0] if battery is None else battery
         if reward_mode not in ("people", "share"):
             raise ValueError("reward_mode must be 'people' or 'share'")
+        if move_rate and budget_mode != "battery":
+            raise ValueError("moving people (move_rate > 0) need budget_mode='battery'")
         if budget_mode == "battery" and battery is None:
             raise ValueError("battery is required with budget_mode='battery'")
         if budget_mode == "visits" and not max_visits:
@@ -341,6 +400,12 @@ class SearchEnv(gym.Env):
         if "uncertainty" in channels and data.prior_std is None:
             raise ValueError("'uncertainty' channel needs episodes with prior_std (scripts/build_uncertainty.py)")
         self.data, self.detector, self.channels = data, detector, tuple(channels)
+        self.g = grid(*data.prior_logit.shape[1:])
+        if self.use_pixels and self.g.shape != (ROWS, COLS):
+            raise ValueError("the pixels channel is only defined for the 6x8 grid")
+        self.tau, self.move_rate = (float(tau) if tau else None), float(move_rate)
+        if self.move_rate:
+            self._init_substitutes()
         self.belief_model = belief or BeliefModel()
         self.battery0 = float(battery) if budget_mode == "battery" else float(max_visits)
         self.battery_choices, self.reward_mode = battery_choices, reward_mode
@@ -349,10 +414,10 @@ class SearchEnv(gym.Env):
         self.step_penalty, self.fa_penalty, self.augment = step_penalty, fa_penalty, augment
         self.indices = np.arange(len(data)) if indices is None else np.asarray(indices)
         self.sequential, self._next = sequential, 0
-        n = ROWS * COLS
+        n = self.g.n
         self.action_space = gym.spaces.Discrete(n)
         n_planes = len(self.channels) - 1 + PIX_PLANES if self.use_pixels else len(self.channels)
-        self.observation_space = gym.spaces.Box(-1.0, 1.0, (n_planes, ROWS, COLS), np.float32)
+        self.observation_space = gym.spaces.Box(-1.0, 1.0, (n_planes, *self.g.shape), np.float32)
         if seed is not None:
             super().reset(seed=seed)
 
@@ -364,10 +429,11 @@ class SearchEnv(gym.Env):
         f = (lambda x: x) if ax is None else (lambda x: np.flip(x, ax))
         self.idx, self.flip = int(i), flip
         self.image_id = str(d.ids[i])
+        n = self.g.n
         self.prior = _sigmoid(f(d.prior_logit[i]).ravel().astype(np.float64))
-        self.prior_std = (np.zeros(ROWS * COLS) if d.prior_std is None
+        self.prior_std = (np.zeros(n) if d.prior_std is None
                           else f(d.prior_std[i]).ravel().astype(np.float64))
-        pcells = f(d.person_cells[i, : max(int(d.n_people[i]), 0)]).reshape(-1, ROWS * COLS)
+        pcells = f(d.person_cells[i, : max(int(d.n_people[i]), 0)]).reshape(-1, n)
         self.person_cells = pcells
         self.n_people = len(pcells)
         has = pcells.any(axis=0)
@@ -378,6 +444,9 @@ class SearchEnv(gym.Env):
         else:
             self.fires = f(d.det_logit[i]).ravel() >= d.det_thr[i]
             self.q = _sigmoid(f(d.det_cal_logit[i]).ravel().astype(np.float64))
+        if self.move_rate:  # the photo's own detector outcome; cells a person walks into / out of use substitutes
+            self.person_cells = pcells.copy()  # people move: never write into the episode data
+            self.has0, self.fires0, self.q0 = has.copy(), self.fires.copy(), self.q.copy()
         if self.use_pixels:  # flip the image with the grid (grid axes -2/-1 = image rows/cols), then space-to-depth
             im = f(d.pixels[i].transpose(2, 0, 1)).astype(np.float32) / 255.0  # (3, H, W)
             self.pix = np.ascontiguousarray(
@@ -399,7 +468,7 @@ class SearchEnv(gym.Env):
         elif self.battery_choices and self.budget_mode == "battery":
             self.battery0 = float(self.battery_choices[int(self.np_random.integers(0, len(self.battery_choices)))])
         self._load(i, flip)
-        n = ROWS * COLS
+        n = self.g.n
         self.visited = np.zeros(n, bool)
         self.outcome = np.zeros(n, np.float32)
         self.belief = self.prior.copy()
@@ -408,7 +477,10 @@ class SearchEnv(gym.Env):
         self.battery = self.battery0
         self.found = np.zeros(self.n_people, bool)
         self.path, self.find_battery, self.false_alarms, self.steps = [], [], 0, 0
-        self._dist = HOME_DIST.copy()
+        self._dist = self.g.home_dist.copy()
+        self.moves_made = 0
+        if self.move_rate:
+            self._draw_substitutes()
         return self._obs(), self._info()
 
     # -- dynamics ------------------------------------------------------------
@@ -416,14 +488,19 @@ class SearchEnv(gym.Env):
     def costs(self) -> np.ndarray:
         """Battery cost of visiting each cell from the current position."""
         if self.budget_mode == "visits":
-            return np.ones(ROWS * COLS)
+            return np.ones(self.g.n)
         return 1 + self._dist
 
     def action_masks(self) -> np.ndarray:
-        m = ~self.visited
+        if self.move_rate:  # people move: any cell but the current one may be worth (re)visiting
+            m = np.ones(self.g.n, bool)
+            if self.cur >= 0:
+                m[self.cur] = False
+        else:
+            m = ~self.visited
         if self.budget_mode == "visits":
             return m & (self.steps < self.max_visits)
-        need = self.costs() + (HOME_DIST if self.return_home else 0)
+        need = self.costs() + (self.g.home_dist if self.return_home else 0)
         return m & (need <= self.battery + 1e-9)
 
     def step(self, action):
@@ -435,11 +512,11 @@ class SearchEnv(gym.Env):
         self.visited[a] = True
         self.path.append(a)
         self.steps += 1
-        self.cur, self.pos = a, tuple(CENTRES[a])
-        self._dist = distances_from(self.pos)
+        self.cur, self.pos = a, tuple(self.g.centres[a])
+        self._dist = self.g.distances_from(self.pos)
         fired = bool(self.fires[a])
         self.outcome[a] = 1.0 if fired else -1.0
-        self.belief_model.update(self.belief, self.visited, a, float(self.q[a]))
+        self.belief_model.update(self.belief, self.visited, a, float(self.q[a]), self.g.neighbours)
         new = 0
         if fired:
             hit = self.person_cells[:, a] & ~self.found if self.n_people else np.zeros(0, bool)
@@ -450,7 +527,11 @@ class SearchEnv(gym.Env):
             elif not self.has_person[a]:
                 self.false_alarms += 1
         gain = new / self.n_people if (self.reward_mode == "share" and self.n_people) else new
+        if self.tau and new:  # time-critical world: a find is worth less the later it comes
+            gain *= float(np.exp(-(self.battery0 - self.battery) / self.tau))
         reward = gain - self.step_penalty - (self.fa_penalty if fired and not self.has_person[a] else 0.0)
+        if self.move_rate:
+            self._move(cost)
         terminated = not self.action_masks().any()
         return self._obs(), float(reward), terminated, False, self._info()
 
@@ -471,7 +552,7 @@ class SearchEnv(gym.Env):
             elif ch == "outcome":
                 v = self.outcome
             elif ch == "position":
-                v = np.zeros(ROWS * COLS)
+                v = np.zeros(self.g.n)
                 if self.cur >= 0:
                     v[self.cur] = 1
             elif ch == "reachable":
@@ -481,10 +562,10 @@ class SearchEnv(gym.Env):
             elif ch == "uncertainty":
                 v = np.minimum(self.prior_std / UNC_SCALE, 1.0)
             elif ch == "budget":
-                v = np.full(ROWS * COLS, min(self.battery0 / self.budget_scale, 1.0))
+                v = np.full(self.g.n, min(self.battery0 / self.budget_scale, 1.0))
             else:  # battery
-                v = np.full(ROWS * COLS, self.battery / self.battery0)
-            planes.append(np.asarray(v, np.float32).reshape(ROWS, COLS))
+                v = np.full(self.g.n, self.battery / self.battery0)
+            planes.append(np.asarray(v, np.float32).reshape(self.g.shape))
         if self.use_pixels:
             return np.concatenate([np.stack(planes), self.pix])
         return np.stack(planes)
@@ -502,4 +583,68 @@ class SearchEnv(gym.Env):
                 "first_find_battery": self.find_battery[0] if self.find_battery else float("nan"),
                 "first_find_visit": (next(k + 1 for k, a in enumerate(self.path) if self.fires[a] and self.has_person[a])
                                      if self.find_battery else float("nan")),
-                "find_battery": list(self.find_battery), "path": list(self.path)}
+                "find_battery": list(self.find_battery), "path": list(self.path),
+                **({"survival": float(np.exp(-np.asarray(self.find_battery) / self.tau).sum() / n) if n else float("nan")}
+                   if self.tau else {}),
+                **({"moves": self.moves_made, "revisits": self.steps - int(self.visited.sum())} if self.move_rate else {})}
+
+    # -- moving people (A3) --------------------------------------------------
+
+    def _init_substitutes(self) -> None:
+        """Per fold, pools of (raw, calibrated) detector logits of positive and of negative cells.
+
+        When a person walks into a cell that held nobody in the photo, the detector's response is
+        drawn from the positive cells of the same fold (same fold model), and vice versa, so a moving
+        person is detected about as often as a static one. Oracle detector: always right.
+        """
+        d = self.data
+        y = d.cell_people.reshape(len(d), -1) > 0
+        self._pool = {}
+        if self.detector == "oracle":
+            return
+        z, zc = d.det_logit.reshape(len(d), -1), d.det_cal_logit.reshape(len(d), -1)
+        for f in np.unique(d.fold):
+            m = d.fold == f
+            self._pool[int(f)] = {k: (z[m][y[m] == k], zc[m][y[m] == k]) for k in (True, False)}
+
+    def _draw_substitutes(self) -> None:
+        n, f = self.g.n, int(self.data.fold[self.idx])
+        if self.detector == "oracle":
+            self.sub = {True: (np.ones(n, bool), np.full(n, 1 - 1e-4)), False: (np.zeros(n, bool), np.full(n, 1e-4))}
+            return
+        thr = self.data.det_thr[self.idx]
+        self.sub = {}
+        for k in (True, False):
+            raw, cal = self._pool[f][k]
+            j = self.np_random.integers(0, len(raw), n)
+            self.sub[k] = (raw[j] >= thr, _sigmoid(cal[j].astype(np.float64)))
+
+    def _move(self, dt: float) -> None:
+        """People not yet found take a random-walk step w.p. 1 - exp(-move_rate * dt); the belief diffuses alike."""
+        p = 1 - np.exp(-self.move_rate * dt)
+        g = self.g
+        if self.n_people:
+            moved = False
+            for k in np.flatnonzero(~self.found):
+                if self.np_random.random() >= p:
+                    continue
+                dr, dc = g.moves[self.np_random.integers(0, 8)]
+                m = self.person_cells[k].reshape(g.shape)
+                rr, cc = np.nonzero(m)
+                if rr.min() + dr < 0 or rr.max() + dr >= g.rows or cc.min() + dc < 0 or cc.max() + dc >= g.cols:
+                    continue  # a step off the grid = stay (the walk kernel of the belief does the same)
+                new = np.zeros_like(m)
+                new[rr + dr, cc + dc] = True
+                self.person_cells[k] = new.ravel()
+                moved = True
+                self.moves_made += 1
+            if moved:
+                has = self.person_cells.any(axis=0)  # found people stay where they were found
+                self.has_person = has
+                # detector outcome per cell: the photo's own where occupancy is unchanged, a substitute where it changed
+                same = has == self.has0
+                sf = np.where(has, self.sub[True][0], self.sub[False][0])
+                sq = np.where(has, self.sub[True][1], self.sub[False][1])
+                self.fires = np.where(same, self.fires0, sf)
+                self.q = np.where(same, self.q0, sq)
+        self.belief = np.clip((1 - p) * self.belief + p * (self.belief @ g.walk), 0.0, 1.0)

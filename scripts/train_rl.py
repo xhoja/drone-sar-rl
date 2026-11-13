@@ -16,6 +16,10 @@ skipped, so an interrupted grid resumes. CPU only; one core per run.
     python scripts/train_rl.py --tag e12_ppo_unc --algo ppo --uncertainty --episodes data/processed/episodes_ov2u.npz
     # raw overview pixels as extra input (needs data/processed/overviews_128x96.npz from build_overviews.py)
     python scripts/train_rl.py --tag ppo_pixels --algo ppo --pixels --eval-folds 1 2 3 4 --seeds 0 1 2
+    # harder worlds (notebook 06b): mosaic episodes + levels, time-critical reward, moving people
+    python scripts/train_rl.py --tag a1_ppo --algo ppo --episodes data/processed/episodes_mosaic.npz --levels 64 96 128
+    python scripts/train_rl.py --tag a2_ppo --algo ppo --tau 25
+    python scripts/train_rl.py --tag a3_ppo --algo ppo --move-rate 0.05
 """
 
 from __future__ import annotations
@@ -69,6 +73,9 @@ def main() -> None:
     ap.add_argument("--no-residual", action="store_true", help="pure policy: no log(belief/cost) term in the logits")
     ap.add_argument("--beta0", type=float, default=None, help="initial weight of the log(belief/cost) term")
     ap.add_argument("--include-empty", action="store_true")
+    ap.add_argument("--levels", type=int, nargs="+", default=None, help="battery levels (lawnmower cells on the episodes' grid)")
+    ap.add_argument("--tau", type=float, default=None, help="A2: time-critical reward exp(-battery used / tau)")
+    ap.add_argument("--move-rate", type=float, default=None, help="A3: people move, rate per battery unit")
     ap.add_argument("--eval-every", type=int, default=None)
     ap.add_argument("--jobs", type=int, default=max(1, min(8, (mp.cpu_count() or 2) - 1)))
     ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes.npz")
@@ -85,7 +92,8 @@ def main() -> None:
                    channels=NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else WITH_UNC if args.uncertainty else RL_CHANNELS, residual=not args.no_residual)
     for k, v in {"steps": args.steps, "lr": args.lr, "ent_coef": args.ent, "n_steps": args.n_steps,
                  "episodes_per_update": args.episodes_per_update, "eval_every": args.eval_every,
-                 "beta0": args.beta0}.items():
+                 "beta0": args.beta0, "tau": args.tau, "move_rate": args.move_rate,
+                 "levels": tuple(args.levels) if args.levels else None}.items():
         if v is not None:
             setattr(cfg, k, v)
     specs = []

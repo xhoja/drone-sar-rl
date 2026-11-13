@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from sar.env import COLS, ROWS, BeliefModel, SearchEnv, lawnmower_battery, lawnmower_order
+from sar.env import BeliefModel, SearchEnv, lawnmower_battery
 
 
 def _best(score: np.ndarray, mask: np.ndarray) -> int:
@@ -42,14 +42,19 @@ class RandomPolicy:
 
 
 class LawnmowerPolicy:
-    """Follows the sweep; a cell it can no longer afford is skipped (it never re-plans the route)."""
+    """Follows the sweep; a cell it can no longer afford is skipped (it never re-plans the route).
+
+    With moving people (revisits allowed) it still sweeps each cell once, then repeats the sweep."""
 
     name = "lawnmower"
-    order = lawnmower_order()
 
     def __call__(self, env: SearchEnv) -> int:
         m = env.action_masks()
-        for a in self.order:
+        fresh = m & ~env.visited
+        for a in env.g.order:
+            if fresh[a]:
+                return int(a)
+        for a in env.g.order:
             if m[a]:
                 return int(a)
         raise RuntimeError("no valid action")
@@ -67,7 +72,7 @@ class PriorPolicy:
 
     def __call__(self, env: SearchEnv) -> int:
         # flipped episodes flip the map too, so the policy sees the same geometry as the photo
-        s = self.score.reshape(ROWS, COLS)
+        s = self.score.reshape(env.g.shape)
         if env.flip in (1, 3):
             s = s[:, ::-1]
         if env.flip in (2, 3):
@@ -122,7 +127,7 @@ class OraclePolicy:
 
     def __call__(self, env):
         m = env.action_masks()
-        gain = np.zeros(ROWS * COLS)
+        gain = np.zeros(env.g.n)
         if env.n_people:
             gain = (env.person_cells[~env.found].sum(axis=0) * env.fires).astype(np.float64)
         if (gain[m] > 0).any():
@@ -139,13 +144,15 @@ class RolloutPolicy:
     highest value. The rollout respects the same battery and return-home rule as the environment.
     For a deterministic problem rollout is never worse than its base policy; here the belief
     changes after each visit, so the guarantee is only approximate and is checked empirically.
-    All candidates are rolled out at once (vectorised), so a decision costs about 1 ms.
+    All candidates are rolled out at once (vectorised), so a decision costs about 1 ms on 6x8.
+    In the time-critical world (env.tau set) every belief term is weighted by exp(-battery used / tau)
+    at the moment of the visit, i.e. the rollout values what the environment rewards.
     """
 
     name = "rollout"
 
     def __call__(self, env):
-        from sar.env import CENTRES, HOME_DIST
+        CENTRES, HOME_DIST, n = env.g.centres, env.g.home_dist, env.g.n
 
         m = env.action_masks()
         cand = np.flatnonzero(m)
@@ -162,11 +169,13 @@ class RolloutPolicy:
         else:
             B = env.battery - env.costs()[cand]
         pos = CENTRES[cand].copy()
-        val = b[cand].copy()
+        tau = getattr(env, "tau", None)
+        w = (lambda left: np.exp(-(env.battery0 - left) / tau)) if (tau and not visits) else (lambda left: 1.0)
+        val = b[cand] * w(B)
         active = np.ones(k, bool)
-        for _ in range(ROWS * COLS):
+        for _ in range(n):
             if visits:
-                cost = np.ones((k, ROWS * COLS))
+                cost = np.ones((k, n))
             else:
                 cost = 1 + np.hypot(CENTRES[None, :, 0] - pos[:, None, 0], CENTRES[None, :, 1] - pos[:, None, 1])
             ok = ~V & ((cost + home) <= B[:, None] + 1e-9) & active[:, None]
@@ -176,8 +185,8 @@ class RolloutPolicy:
             score = np.where(ok, b[None] / cost, -np.inf)
             nxt = score.argmax(1)
             r = np.flatnonzero(active)
-            val[r] += b[nxt[r]]
             B[r] -= cost[r, nxt[r]]
+            val[r] += b[nxt[r]] * w(B[r])
             V[r, nxt[r]] = True
             pos[r] = CENTRES[nxt[r]]
         # ties (common late in an episode): prefer the cheaper cell
@@ -190,7 +199,9 @@ def baseline_policies(train_labels: np.ndarray, seed: int = 0) -> list:
 
 
 def run_episode(env: SearchEnv, policy, index: int, flip: int = 0) -> dict:
-    env.reset(options={"index": index, "flip": flip})
+    # moving people: the same random start per (photo, flip) for every policy (common random numbers)
+    seed = 7919 * int(index) + int(flip) + 1 if getattr(env, "move_rate", 0) else None
+    env.reset(seed=seed, options={"index": index, "flip": flip})
     done = not env.action_masks().any()
     ret = 0.0
     while not done:
@@ -223,13 +234,15 @@ LEVELS = (16, 24, 32)  # battery levels: the lawnmower covers 1/3, 1/2, 2/3 of t
 
 
 def evaluate_baselines(data, levels=LEVELS, detectors=("cnn", "oracle"), budget_mode="battery", seed=0,
-                       include_empty=True, log=print, policies=None):
+                       include_empty=True, log=print, policies=None, env_kwargs=None, indices=None):
     """All baselines on every photo, cross-fitted over folds.
 
     For photos of fold f, the belief model and the centre-first map are fitted on the other folds'
     cell labels, so no baseline sees the labels of the photos it is scored on (the overview and
     detector scores are already out-of-fold). ``policies(train_labels, seed) -> list`` replaces the
-    default seven (notebook 06 adds the rollout planner). Returns a pandas DataFrame of episode records with
+    default seven (notebook 06 adds the rollout planner). ``env_kwargs`` go to SearchEnv (harder worlds of
+    notebook 06b: tau, move_rate); ``indices`` restricts the scored episodes. Levels are lawnmower cell
+    counts on the episodes' own grid. Returns a pandas DataFrame of episode records with
     columns policy, level, detector, budget_mode, battery, plus SearchEnv.summary() fields.
     """
     import pandas as pd
@@ -241,12 +254,14 @@ def evaluate_baselines(data, levels=LEVELS, detectors=("cnn", "oracle"), budget_
             log("  no detector scores in these episodes: skipping detector='cnn'")
             continue
         for level in levels:
-            battery = lawnmower_battery(level) if budget_mode == "battery" else None
+            battery = lawnmower_battery(level, rows=labels.shape[1], cols=labels.shape[2]) if budget_mode == "battery" else None
+            keep = np.ones(len(data), bool) if indices is None else np.isin(np.arange(len(data)), indices)
             for f in np.unique(data.fold):
                 tr, te = data.fold != f, data.fold == f
-                idx = np.flatnonzero(te & ((data.n_people > 0) | include_empty))
+                idx = np.flatnonzero(te & keep & ((data.n_people > 0) | include_empty))
                 env = SearchEnv(data, battery=battery, detector=det, belief=BeliefModel.fit(labels[tr]),
-                                budget_mode=budget_mode, max_visits=level if budget_mode == "visits" else None)
+                                budget_mode=budget_mode, max_visits=level if budget_mode == "visits" else None,
+                                seed=seed + int(f), **(env_kwargs or {}))
                 for pol in (policies or baseline_policies)(labels[tr], seed + int(f)):
                     for r in evaluate(env, pol, idx):
                         rows.append({**r, "level": level, "detector": det, "budget_mode": budget_mode,

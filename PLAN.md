@@ -237,7 +237,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] `07` built and smoke-tested (not run)
 - [ ] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (03c run + findings 13 Nov; 08 pending)
 - [ ] E: uncertainty channel: `06e_uncertainty` built 12 Nov, run pending (about 45 min local)
-- [ ] A: `06b` harder worlds (start)
+- [ ] A: `06b` harder worlds: built + smoke-tested 13 Nov (τ = 25, move rate 0.05, mosaics 6 groupings, PPO config of 06 unchanged); run pending (local, about 4.5 h)
 
 ### Week of 16–22 Nov
 - [ ] A: finish `06b`
