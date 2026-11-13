@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (week 2 of 6, 12 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites, all on the v2 prior. Next: the one-time test on the locked test set (`07`). Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (13 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites, all on the v2 prior. Result so far: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`) and the findability analysis (`08`). Built and smoke-tested, not yet run: harder worlds (`06b`) and the uncertainty channel (`06e`). Still to build: planners + distillation (`06c`), altitude action (`06d`), demo (`09`). The locked test set (`07`) is opened once, after v3 is frozen. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Results so far
 
@@ -90,6 +90,23 @@ Using the overview triples what the sweep finds at the tightest battery. Distanc
 
 PPO beats the lawnmower by 25–56 points but **ties** the best hand-written rules (no difference survives Holm correction); it makes greedy-posterior's choices on about 790 of 817 photos, and REINFORCE does the same. No overfitting (train/held-out gap ≈ 0.005, seed spread ≤ 0.002). Neither the belief map nor the raw overview pixels help; without the greedy term the network falls 0.05–0.08 behind. The v2 prior lifted PPO by 0.16 / 0.12 / 0.09 over the v1 run (0.670 / 0.783 / 0.824, `results/rl/`), so the gains come from perception: with a sharp prior, "likely cells first, nearby first" is within 0.03–0.11 of the oracle, and the residual agents do not find more. Full numbers: `results/rl_ov2/`, figures `figures/rl_ov2/`.
 
+### v3: when does learning pay off?
+
+With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and people who stay put, greedy search is close to optimal, which explains the tie: the untrained residual agent already matches trained PPO, one-step lookahead gains ≤ 0.007, and the oracle gap is missing information (the prior), not bad decisions. The v3 extensions break these conditions one at a time, on the same frozen perception and the same cross-fitted protocol (tune on fold 0, report folds 1–4 × 3 seeds, paired tests with Holm):
+
+| Id | Extension | Notebook | Status |
+|---|---|---|---|
+| A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | `06b` | built, run pending |
+| B | Planner ladder: MCTS on the belief, imitation (BC + DAgger) then PPO fine-tuning | `06c` | to build |
+| C | Altitude action: 48 low visits + 12 cheaper, coarser block scans | `03c`, `06d` | detector done, agent to build |
+| D | Findability: which people are hard to find, and why | `08` | done |
+| E | Uncertainty channel: overview-ensemble spread as an extra observation | `06e` | built, run pending |
+| G | Demo: Gradio app and search animations | `09` | to build |
+
+**Block detector (`03c`, for C).** A ResNet-18 on 2×2-cell blocks at half resolution (mid altitude), nested 5-fold. One block scan reaches AP 0.767 (ROC-AUC 0.933, folds 0.730 ± 0.127) against 0.815 (0.955, 0.812 ± 0.098) for the cell detector's best of four low passes, so the scan is coarser but usable. As evidence for the belief map, a block that fires multiplies the odds of a person by 13.7, a silent block by 0.19; Platt ECE 0.024 → 0.007. The worst fold (AP 0.544) is new terrain again (site shift). A find still needs a low visit. Full numbers: `results/block_detector/`.
+
+**Findability (`08`, D).** SAM box-prompted masks for all 2,892 people in the training pool, with size, colour contrast (ΔE), brightness contrast, local clutter and group size, related to three outcomes: in the overview's top 8 (0.812 of people), detector fires when visited (0.968), found by the search (greedy-distance 0.894, PPO 0.878, lawnmower 0.483). Of the 307 people greedy search misses, **77 % are search misses** (the prior ranks their cell 18th on median vs. 2nd for found people) and only 23 % are detector misses. Pooled odds ratios: the detector finds larger people (OR 2.36 per log-area unit), people in groups (2.28) and higher-contrast people (ΔE 1.39), and struggles in clutter (0.71). But these effects do not transfer across sites: a site-grouped logistic model predicts every outcome at chance (AUC 0.42–0.53), so person features are not used as a search input. Hardest sites: TRS (found 0.73) and ZRI (crowds the prior misses). Full numbers: `results/findability/`, figures `figures/findability/`.
+
 ## Notebooks
 
 All notebooks run on Google Colab (T4) and are committed **with their outputs**, so results can be read without rerunning.
@@ -110,7 +127,8 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane | built, run pending (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos) | built, runs once after v3 is frozen |
 | [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |
-| `08_explain_findability` | Grad-CAM, SAM masks, what makes a person findable | planned |
+| `06c_planners` | v3: MCTS on the belief, imitation (BC + DAgger) + PPO fine-tuning, quality vs. decision time | planned |
+| `06d_altitude` | v3: altitude action with the `03c` block detector | planned |
 | `09_demo` | Interactive Gradio demo and search animations | planned |
 
 ## Evaluation protocol in one paragraph
@@ -139,12 +157,15 @@ pytest
 
 ```
 src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview.py · detector.py · yolo.py
-                env.py (search environment, belief map) · baselines.py · metrics.py · registry.py
-scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · test_overlap
-                train_overview · predict_overview_oof · train_detector · train_yolo · build_episodes · run_baselines
+                env.py (search environment, any grid, belief map, time-critical reward, moving people)
+                baselines.py · rl.py · rl_eval.py · worlds.py (photo mosaics) · metrics.py · registry.py · recover.py
+scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · build_blocks
+                test_overlap · train_overview · predict_overview_oof · build_uncertainty · train_detector
+                detector_overfit · train_yolo · build_episodes · run_baselines · train_rl · findability_features
+                score_test (lockbox scoring)
 notebooks/      executed notebooks, one per stage
 data/processed/ folds.json, splits.json, test_clean.json, episodes.npz, episodes_ov2.npz (committed); overviews, patches, cells.csv (regenerable)
-results/        metrics JSON and runs.csv      figures/   generated figures (data, eda, overview)
+results/        metrics JSON/CSV per stage and runs.csv     figures/   generated figures per stage
 tests/          pytest suite                   archive/   superseded week-1 versions (see archive/README.md)
 ```
 
