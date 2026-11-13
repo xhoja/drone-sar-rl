@@ -235,7 +235,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 ### Week of 9–15 Nov
 - [x] Overview prior v2 (`02b`); `05` and `06` rerun on it, pixel ablation, findings (12 Nov)
 - [x] `07` built and smoke-tested (not run)
-- [ ] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (free Drive space first)
+- [ ] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (03c run + findings 13 Nov; 08 pending)
 - [ ] E: uncertainty channel: `06e_uncertainty` built 12 Nov, run pending (about 45 min local)
 - [ ] A: `06b` harder worlds (start)
 

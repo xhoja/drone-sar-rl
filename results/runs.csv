@@ -166,3 +166,4 @@ time,commit,stage,tag,arch,rule,loss,hard_negatives,seed,ap_mean,ap_std,recall_a
 2026-11-12T11:03:48,0b5755b,rl,abl_ppo_pure_ov2,,,,,,,,,,,,,,cnn,16,battery,0.7787,0.7576,0.7982,0.9392,
 2026-11-12T11:03:48,0b5755b,rl,abl_ppo_pure_ov2,,,,,,,,,,,,,,cnn,24,battery,0.8253,0.8071,0.8436,1.5483,
 2026-11-12T11:03:48,0b5755b,rl,abl_ppo_pure_ov2,,,,,,,,,,,,,,cnn,32,battery,0.8486,0.8319,0.8650,1.8164,
+2026-11-13T09:07:51,c674986,detector,blk_r18,resnet18,centre,bce,False,0,0.7296,0.1265,0.7980,0.6225,0.9541,3.8000,0.0071,38.5197,,,,,,,,

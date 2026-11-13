@@ -1,0 +1,25 @@
+{
+ "tag": "blk_r18",
+ "lr_fire": 13.66173211964648,
+ "lr_silent": 0.1861533399265012,
+ "comparison": [
+  {
+   "view": "block detector (1 scan)",
+   "AP": 0.7667762674781928,
+   "ROC-AUC": 0.9330423918572984,
+   "recall@thr": 0.8250892401835798,
+   "precision@thr": 0.6175572519083969,
+   "FPR@thr": 0.06039418962087879,
+   "fold AP mean\u00b1std": "0.730 \u00b1 0.127"
+  },
+  {
+   "view": "cell detector, max of 4 low passes",
+   "AP": 0.8150314135822891,
+   "ROC-AUC": 0.9548190651954571,
+   "recall@thr": 0.9515553289138194,
+   "precision@thr": 0.40840446487196325,
+   "FPR@thr": 0.16291965523476584,
+   "fold AP mean\u00b1std": "0.812 \u00b1 0.098"
+  }
+ ]
+}
