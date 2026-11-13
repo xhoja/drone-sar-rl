@@ -235,7 +235,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 ### Week of 9–15 Nov
 - [x] Overview prior v2 (`02b`); `05` and `06` rerun on it, pixel ablation, findings (12 Nov)
 - [x] `07` built and smoke-tested (not run)
-- [ ] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (03c run + findings 13 Nov; 08 pending)
+- [x] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (both run + findings 13 Nov)
 - [ ] E: uncertainty channel: `06e_uncertainty` built 12 Nov, run pending (about 45 min local)
 - [ ] A: `06b` harder worlds: built + smoke-tested 13 Nov (τ = 25, move rate 0.05, mosaics 6 groupings, PPO config of 06 unchanged); run pending (local, about 4.5 h)
 

@@ -88,3 +88,4 @@ results/rl*/**/model.pt
 !data/processed/test_episodes_ov2.npz
 !results/block_detector/*/oof.npz
 !results/findability/masks_sample.npz
+!results/findability/*.csv.gz

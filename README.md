@@ -109,7 +109,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`06b_harder_worlds`](notebooks/06b_harder_worlds.ipynb) | v3: when does learning pay off? Photo mosaic 12×16, time-critical reward, moving people; rules vs. PPO vs. oracle per world | built, run pending (local) |
 | [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane | built, run pending (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos) | built, runs once after v3 is frozen |
-| [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search | built, run pending (Colab T4) |
+| [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |
 | `08_explain_findability` | Grad-CAM, SAM masks, what makes a person findable | planned |
 | `09_demo` | Interactive Gradio demo and search animations | planned |
 
