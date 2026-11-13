@@ -77,6 +77,11 @@ Icon?
 # RL model files (rebuildable; results/rl keeps summaries, curves, episodes)
 results/rl/**/model.zip
 results/rl/**/model.pt
+results/rl*/**/model.zip
+results/rl*/**/model.pt
+# ...but their episode tables ARE committed (*.gz above would hide them; notebooks 06e, 08, 07 read them)
+!results/rl*/**/episodes.csv.gz
+!results/rl*/baselines_episodes.csv.gz
 !data/processed/episodes_ov2.npz
 !data/processed/episodes_ov2u.npz
 !results/overview_v2/*/oof.npz
