@@ -136,17 +136,17 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`02_overview_model`](notebooks/02_overview_model.ipynb) | Nested 5-fold overview model, regularisation, size choice, calibration, learning curve, Grad-CAM | executed |
 | [`02b_overview_v2`](notebooks/02b_overview_v2.ipynb) | Overview prior v2: overlap25 labels, ResNet-34, ConvNeXt-Tiny, flip TTA, seed ensemble, judged by search gain; writes the v2 episodes | executed |
 | [`03_cell_detector`](notebooks/03_cell_detector.ipynb) | ResNet-18 vs. scratch CNN, label rules, focal loss + hard negatives, out-of-fold scores | executed |
-| [`04_yolo_detector`](notebooks/04_yolo_detector.ipynb) | Tiled YOLO11-s person detector, nested 5-fold, box AP50, cell scores in the detector format (extension / backup detector) | written, run after 03 |
 | [`03b_detector_overfitting`](notebooks/03b_detector_overfitting.ipynb) | Generalisation audit of 03: train vs. early-stopping vs. held-out AP at equal class mix, threshold transfer, per-site AP, paired variant comparison | executed |
+| [`03c_block_detector`](notebooks/03c_block_detector.ipynb) | v3: mid-altitude detector on 2×2-cell blocks (for the altitude action): block AP 0.767 vs. 0.815 for four low passes, LR 13.7 fire / 0.19 silent | executed |
+| [`04_yolo_detector`](notebooks/04_yolo_detector.ipynb) | Tiled YOLO11-s person detector, nested 5-fold, box AP50, cell scores in the detector format (extension / backup detector) | built, not run (optional; the ResNet-18 detector is used) |
 | [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | executed |
 | [`06_rl_training`](notebooks/06_rl_training.ipynb) | Residual MaskablePPO and REINFORCE, rollout planner, fold-0 tuning, cross-fitted folds 1–4 × 3 seeds, belief-map, greedy-term and raw-pixel ablations, paired tests, behaviour (overview prior v2; v1 run in `archive/prior_v1/`) | executed |
-| [`03c_block_detector`](notebooks/03c_block_detector.ipynb) | v3: mid-altitude detector on 2×2-cell blocks (for the altitude action): block AP 0.767 vs. 0.815 for four low passes, LR 13.7 fire / 0.19 silent | executed |
 | [`06b_harder_worlds`](notebooks/06b_harder_worlds.ipynb) | v3: when does learning pay off? Photo mosaic 12×16, time-critical reward, moving people; rules vs. PPO vs. oracle per world: PPO ties in the mosaic, is 0.006 behind under time pressure, beats every rule by 0.06–0.08 when people move | executed (local) |
+| `06c_planners` | v3: MCTS on the belief (moving-people world), imitation (BC + DAgger) + PPO fine-tuning, quality vs. decision time | planned |
+| `06d_altitude` | v3: altitude action with the `03c` block detector | planned |
 | [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane | running (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos) | built, runs once after v3 is frozen |
 | [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |
-| `06c_planners` | v3: MCTS on the belief, imitation (BC + DAgger) + PPO fine-tuning, quality vs. decision time | planned |
-| `06d_altitude` | v3: altitude action with the `03c` block detector | planned |
 | `09_demo` | Interactive Gradio demo and search animations | planned |
 
 ## Evaluation protocol in one paragraph
