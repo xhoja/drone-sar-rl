@@ -4,13 +4,14 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (17 Nov 2026):** data (`01`), overview model (`02`, plus a stronger v2 prior in `02b`), cell detector (`03`, plus a generalisation audit in `03b`), search environment and baselines (`05`) and RL agents (`06`) are done and evaluated on unseen sites, all on the v2 prior. Result of `06`: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`), the harder worlds (`06b`), where **PPO beats every hand-written rule for the first time, by 6–8 points, when people move**, and the findability analysis (`08`). Running now: the uncertainty channel (`06e`). Still to build: planners + distillation (`06c`, on the moving-people world), altitude action (`06d`, uses `03c`), demo (`09`). The locked test set (`07`) is opened once, after all v3 notebooks are frozen. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (17 Nov 2026):** data (`01`), overview model (`02`, plus a stronger v2 prior in `02b`), cell detector (`03`, plus a generalisation audit in `03b`), search environment and baselines (`05`) and RL agents (`06`) are done and evaluated on unseen sites, all on the v2 prior. Result of `06`: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`), the harder worlds (`06b`), where **PPO beats every hand-written rule for the first time, by 6–8 points, when people move**, the uncertainty channel (`06e`, a clean negative: the overview ensemble's spread adds nothing) and the findability analysis (`08`). Still to build: planners + distillation (`06c`, on the moving-people world), altitude action (`06d`, uses `03c`), demo (`09`). The locked test set (`07`) is opened once, after all v3 notebooks are frozen. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Key findings (cross-validated, unseen sites)
 
 - **Perception decides most of the search.** A sharper overview prior (ConvNeXt-Tiny ensemble, within-image AUC 0.948) lifted every search strategy by 0.09–0.17; 77 % of the people the search misses are in cells the prior ranked low, only 23 % are detector misses. (notebooks `02b`, `08`)
 - **Learned and greedy search both beat the lawnmower used in practice by a wide margin**: at battery 24, PPO finds 90 % of people vs. 45 % for the lawnmower (oracle 95 %). (notebooks `05`, `06`)
 - **In a static world, PPO ties the greedy rules.** With a sharp prior, a small grid, people who stay put and an additive reward, "likely cells first, nearby first" is near-optimal; a 4× larger area or a time-critical reward does not change that. (notebooks `06`, `06b`)
+- **Knowing what the prior doesn't know does not help.** The disagreement of the three overview seeds carries a little calibration information but no ranking information; an uncertainty-seeking rule (greedy-UCB) and PPO with a spread input both tie plain greedy/PPO (notebook `06e`)
 - **When people move, learning pays off:** PPO beats every hand-written rule by 6–8 points (0.740 vs. 0.659 at battery 24) by revisiting less, and the static-world rollout planner falls below greedy. (notebook `06b`)
 
 ## Results so far
@@ -108,7 +109,7 @@ With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and p
 | `03c`, `06d` | C | Altitude action: 48 low visits + 12 cheaper, coarser block scans (`03c` block detector, `06d` agent) | detector done, agent to build |
 | `06b` | A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | done |
 | `06c` | B | Planner ladder: MCTS on the belief (moving-people world from `06b`), imitation (BC + DAgger) then PPO fine-tuning | to build |
-| `06e` | E | Uncertainty channel: spread of the `02b` overview ensemble as an extra observation | running |
+| `06e` | E | Uncertainty channel: spread of the `02b` overview ensemble as an extra observation | done |
 | `08` | D | Findability: which people are hard to find, and why | done |
 | `09` | G | Demo: Gradio app and search animations | to build |
 
@@ -122,6 +123,18 @@ With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and p
 | **A3 moving people** | 16 / 24 / 32 | 0.239 / 0.399 / 0.541 | 0.627 / 0.659 / 0.674 | 0.538 / 0.542 / 0.537 | **0.689 / 0.740 / 0.754** | 0.963 / 0.987 / 0.989 | **+0.063 / +0.081 / +0.080** |
 
 A bigger area does not make greedy search worse: the oracle gap of the mosaic matches the base world, and PPO ties the best rule. A time-critical reward rewards finding people early, which greedy-distance already does, so PPO is 0.006 behind. **When people move, learning pays off:** the greedy rules lose a third of what the oracle finds, and PPO beats every rule at every battery (all Holm p < 0.001, wins on 229–268 photos vs. 67–80 losses), closing 19–25 % of the oracle gap. It does this mainly by revisiting less (8.3 revisits per episode vs. 13.7 for greedy-posterior and 16.4 for greedy-distance). The one-step rollout planner assumes a static world and falls to 0.54, below the greedy rules. The moving-people world is therefore where the planners of `06c` must compete. Full numbers: `results/worlds/`, `results/rl_worlds/`, figures `figures/worlds/`.
+
+**Uncertainty channel (`06e`, v3 extension E).** The overview prior of `02b` is the mean of three ConvNeXt-Tiny seeds; their disagreement (spread) per cell is tested as a search signal, with the same folds, seeds and PPO settings as `06`:
+
+| Test | Result |
+|---|---|
+| Information beyond the calibrated mean | log-loss −0.0034 per cell (CI [0.0023, 0.0044]), but within-image AUC 0.947 → 0.943 |
+| Spread-aware prior in greedy search | greedy-distance +0.001 (n.s.), greedy-posterior −0.007 |
+| Greedy-UCB (look where seeds disagree) | fold 0 picks κ = 0, i.e. plain greedy-posterior |
+| PPO + spread plane vs. PPO | 0.827 / 0.901 / 0.917 vs. 0.825 / 0.900 / 0.916, all Holm p = 1 |
+| Spread plane set to zero | score changes ≤ 0.0004: the agent ignores it |
+
+The spread says a little about how confident the prior should be, nothing about *which* cell holds a person, so no strategy can use it. Clean negative result; the spread is not carried into `06c`/`06d`. Full numbers: `results/uncertainty/`, `results/rl_ov2/e12_ppo_unc/`, figures `figures/uncertainty/`.
 
 **Findability (`08`, v3 extension D).** Combines the overview prior of `02b`, the detector of `03` and the search routes of `05` and `06`. SAM box-prompted masks for all 2,892 people in the training pool, with size, colour contrast (ΔE), brightness contrast, local clutter and group size, related to three outcomes: in the overview's top 8 (0.812 of people), detector fires when visited (0.968), found by the search (greedy-distance 0.894, PPO 0.878, lawnmower 0.483). Of the 307 people greedy search misses, **77 % are search misses** (the prior ranks their cell 18th on median vs. 2nd for found people) and only 23 % are detector misses. Pooled odds ratios: the detector finds larger people (OR 2.36 per log-area unit), people in groups (2.28) and higher-contrast people (ΔE 1.39), and struggles in clutter (0.71). But these effects do not transfer across sites: a site-grouped logistic model predicts every outcome at chance (AUC 0.42–0.53), so person features are not used as a search input. Hardest sites: TRS (found 0.73) and ZRI (crowds the prior misses). Full numbers: `results/findability/`, figures `figures/findability/`.
 
@@ -144,7 +157,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`06b_harder_worlds`](notebooks/06b_harder_worlds.ipynb) | v3: when does learning pay off? Photo mosaic 12×16, time-critical reward, moving people; rules vs. PPO vs. oracle per world: PPO ties in the mosaic, is 0.006 behind under time pressure, beats every rule by 0.06–0.08 when people move | executed (local) |
 | `06c_planners` | v3: MCTS on the belief (moving-people world), imitation (BC + DAgger) + PPO fine-tuning, quality vs. decision time | planned |
 | `06d_altitude` | v3: altitude action with the `03c` block detector | planned |
-| [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane | running (local) |
+| [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane: small calibration information, no ranking information; greedy-UCB picks κ = 0, PPO + spread ties PPO | executed (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos) | built, runs once after v3 is frozen |
 | [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |
 | `09_demo` | Interactive Gradio demo and search animations | planned |

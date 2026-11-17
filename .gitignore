@@ -90,3 +90,4 @@ results/rl*/**/model.pt
 !results/findability/masks_sample.npz
 !results/findability/*.csv.gz
 !results/worlds/*.csv.gz
+!results/uncertainty/*.csv.gz
