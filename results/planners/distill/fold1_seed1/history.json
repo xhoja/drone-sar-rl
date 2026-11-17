@@ -1,0 +1,23 @@
+[
+ {
+  "round": 0,
+  "labels": 6082,
+  "train_agreement": 0.5024663209915161,
+  "eval_share": 0.7450132275132276,
+  "minutes": 1.389006531238556
+ },
+ {
+  "round": 1,
+  "labels": 12054,
+  "train_agreement": 0.5167579054832458,
+  "eval_share": 0.7408465608465609,
+  "minutes": 2.86843474706014
+ },
+ {
+  "round": 2,
+  "labels": 18341,
+  "train_agreement": 0.5267433524131775,
+  "eval_share": 0.7487433862433863,
+  "minutes": 4.526825348536174
+ }
+]

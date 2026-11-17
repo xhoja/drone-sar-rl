@@ -53,6 +53,7 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Lockbox notebook (`07`) | Built and smoke-tested (`score_test.py` + local RL part); **not run** until the v3 extensions below are frozen, so the test set is read once for everything | 2026-11-12 |
 | **v3 scope** | The null result becomes the question: *when does learning beat hand-written search and planning?* Extensions A (harder worlds), B (planner ladder + distillation), C (altitude action), D (findability), E (uncertainty channel), G (demo). See §7b | 2026-11-12 |
 | Found-aware belief; `06c` ladder | 06b's A3 gain came from the rules' belief keeping resolved cells (found people, false alarms) high. With `found_aware=True` greedy-posterior beats PPO (.769 vs .740 at battery 24). `06c` runs on that corrected world: greedy, movement-aware rollout, MCTS 64/256/1024 (settings on fold 0), PPO-FA, distilled teacher (BC + DAgger, teacher ≤ 15 ms/decision) and distilled + PPO; all 817 photos of folds 1–4 | 2026-11-17 |
+| `06c` result | Like-for-like (found-aware belief for all), movement-aware rollout and MCTS-64/256/1024 tie corrected greedy (Holm p = 1) at 2.7–56 ms per decision; PPO-FA beats it (+.009/+.012/+.023, sig.); distilled MCTS ties its teacher; distilled + PPO best (.724/.800/.814), n.s. vs PPO-FA. Planners dropped; PPO-FA and distilled + PPO go to `07` as A3 agents | 2026-11-17 |
 
 **Pending:** YOLO (`04`) run or not (Drive space, T4 time).
 
@@ -242,7 +243,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 
 ### Week of 16–22 Nov
 - [ ] A: finish `06b`
-- [ ] B: `06c` planners + distillation: built 17 Nov on the found-aware A3 world; run pending (local, ~4.5 h)
+- [x] B: `06c` planners + distillation: run locally 17 Nov (~4 h); learning beats corrected greedy in A3, planners tie
 - [ ] C: `06d` altitude environment + agent (needs `03c` OOF)
 - [ ] D: `08` analysis (needs SAM masks)
 
