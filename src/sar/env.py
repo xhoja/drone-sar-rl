@@ -32,7 +32,9 @@ One episode = one HERIDAL photo seen as a 6x8 grid of 500x500 px cells.
   ``move_rate`` makes people move: after every visit each person not yet found steps to a random
   one of its 8 neighbouring cells with probability 1 - exp(-move_rate * battery spent), revisits are
   allowed, the detector's outcome follows the people, and the belief map is diffused with the same
-  random walk (A3).
+  random walk (A3). ``found_aware`` (notebook 06c): a cell where the drone sees only people it has
+  already found is explained, so its belief returns to the base rate (without it, a found person
+  keeps their cell's belief high and greedy rules revisit them).
 
 Everything is numpy: an episode step costs microseconds, so RL trains on CPU.
 """
@@ -372,7 +374,7 @@ class SearchEnv(gym.Env):
                  budget_mode: str = "battery", max_visits: int | None = None, step_penalty: float = 0.05,
                  fa_penalty: float = 0.0, augment: bool = False, sequential: bool = False, seed: int | None = None,
                  battery_choices=None, reward_mode: str = "people", budget_scale: float | None = None,
-                 tau: float | None = None, move_rate: float = 0.0):
+                 tau: float | None = None, move_rate: float = 0.0, found_aware: bool = False):
         super().__init__()
         if detector not in ("cnn", "oracle"):
             raise ValueError("detector must be 'cnn' or 'oracle'")
@@ -404,6 +406,7 @@ class SearchEnv(gym.Env):
         if self.use_pixels and self.g.shape != (ROWS, COLS):
             raise ValueError("the pixels channel is only defined for the 6x8 grid")
         self.tau, self.move_rate = (float(tau) if tau else None), float(move_rate)
+        self.found_aware = bool(found_aware)
         if self.move_rate:
             self._init_substitutes()
         self.belief_model = belief or BeliefModel()
@@ -526,6 +529,9 @@ class SearchEnv(gym.Env):
                 self.find_battery += [self.battery0 - self.battery] * new
             elif not self.has_person[a]:
                 self.false_alarms += 1
+        if self.found_aware and fired and self.has_person[a] and not (self.person_cells[:, a] & ~self.found).any():
+            # the drone sees who it found: a cell holding only found people is explained, back to the base rate
+            self.belief[a] = self.belief_model.base_rate
         gain = new / self.n_people if (self.reward_mode == "share" and self.n_people) else new
         if self.tau and new:  # time-critical world: a find is worth less the later it comes
             gain *= float(np.exp(-(self.battery0 - self.battery) / self.tau))

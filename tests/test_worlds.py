@@ -63,3 +63,25 @@ def test_moving_people_keep_data_and_are_repeatable():
 def test_walk_kernel_is_stochastic():
     W = grid(6, 8).walk
     np.testing.assert_allclose(W.sum(1), 1.0)
+
+
+def test_found_aware_belief_resets_found_cells_only():
+    d = synthetic_episodes(80, seed=4)
+    bm = BeliefModel.fit(d.cell_people)
+    i = int(np.flatnonzero(d.n_people > 0)[0])
+    a = int(np.flatnonzero(d.person_cells[i, 0].ravel())[0])
+    for fa in (False, True):
+        env = SearchEnv(d, battery=60.0, belief=bm, detector="oracle", move_rate=0.05, found_aware=fa)
+        env.reset(seed=0, options={"index": i})
+        if not env.action_masks()[a]:
+            continue
+        env.step(a)
+        if fa:
+            assert env.belief[a] <= bm.base_rate + 1e-9  # explained: back to the base rate (then diffused)
+        else:
+            assert env.belief[a] > 0.5  # the found person keeps the cell's belief high
+    # off by default and without moving people: identical episodes
+    env0 = SearchEnv(d, battery=30.0, belief=bm)
+    env1 = SearchEnv(d, battery=30.0, belief=bm, found_aware=True)
+    for k in range(10):
+        assert run_episode(env0, GreedyPosterior(), k)["path"] == run_episode(env1, GreedyPosterior(), k)["path"]
