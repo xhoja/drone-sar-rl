@@ -4,14 +4,14 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (17 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites, all on the v2 prior. Result so far: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`), the findability analysis (`08`) and the harder worlds (`06b`), where **PPO beats every hand-written rule for the first time, by 6–8 points, when people move**. Running now: the uncertainty channel (`06e`). Still to build: planners + distillation (`06c`, on the moving-people world), altitude action (`06d`), demo (`09`). The locked test set (`07`) is opened once, after v3 is frozen. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (17 Nov 2026):** data (`01`), overview model (`02`, plus a stronger v2 prior in `02b`), cell detector (`03`, plus a generalisation audit in `03b`), search environment and baselines (`05`) and RL agents (`06`) are done and evaluated on unseen sites, all on the v2 prior. Result of `06`: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`), the harder worlds (`06b`), where **PPO beats every hand-written rule for the first time, by 6–8 points, when people move**, and the findability analysis (`08`). Running now: the uncertainty channel (`06e`). Still to build: planners + distillation (`06c`, on the moving-people world), altitude action (`06d`, uses `03c`), demo (`09`). The locked test set (`07`) is opened once, after all v3 notebooks are frozen. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Key findings (cross-validated, unseen sites)
 
-- **Perception decides most of the search.** A sharper overview prior (ConvNeXt-Tiny ensemble, within-image AUC 0.948) lifted every search strategy by 0.09–0.17; 77 % of the people the search misses are in cells the prior ranked low, only 23 % are detector misses.
-- **Learned and greedy search both beat the lawnmower used in practice by a wide margin**: at battery 24, PPO finds 90 % of people vs. 45 % for the lawnmower (oracle 95 %).
-- **In a static world, PPO ties the greedy rules.** With a sharp prior, a small grid, people who stay put and an additive reward, "likely cells first, nearby first" is near-optimal; a 4× larger area or a time-critical reward does not change that.
-- **When people move, learning pays off:** PPO beats every hand-written rule by 6–8 points (0.740 vs. 0.659 at battery 24) by revisiting less, and the static-world rollout planner falls below greedy.
+- **Perception decides most of the search.** A sharper overview prior (ConvNeXt-Tiny ensemble, within-image AUC 0.948) lifted every search strategy by 0.09–0.17; 77 % of the people the search misses are in cells the prior ranked low, only 23 % are detector misses. (notebooks `02b`, `08`)
+- **Learned and greedy search both beat the lawnmower used in practice by a wide margin**: at battery 24, PPO finds 90 % of people vs. 45 % for the lawnmower (oracle 95 %). (notebooks `05`, `06`)
+- **In a static world, PPO ties the greedy rules.** With a sharp prior, a small grid, people who stay put and an additive reward, "likely cells first, nearby first" is near-optimal; a 4× larger area or a time-critical reward does not change that. (notebooks `06`, `06b`)
+- **When people move, learning pays off:** PPO beats every hand-written rule by 6–8 points (0.740 vs. 0.659 at battery 24) by revisiting less, and the static-world rollout planner falls below greedy. (notebook `06b`)
 
 ## Results so far
 
@@ -29,7 +29,7 @@ A search drone first sees a wilderness photo from altitude (a blurry overview), 
 
 The overview resolution acts as flight altitude and was fixed at 128×96 by a pre-registered rule (recall@8 closest to 0.675), so the overview helps but leaves room for the search policy. Platt scaling brings calibration error from 0.474 to 0.004. The learning curve is still rising (0.726 → 0.782 → 0.820 at 25/50/100 % of data), and Grad-CAM shows the model relies on context (roads, vehicles, bright objects, groups); isolated people in grass are invisible at this altitude. Full numbers: `results/overview/summary.json`.
 
-**Overview prior v2 (`02b`).** Notebooks 03b, 05 and 06 showed the bottleneck is the overview prior, not the detector or the policy, so `02b` tries to improve the prior at the same 128×96 altitude. Each change is one experiment, scored out-of-fold against the ≥25 %-overlap target (mean ± std over 5 folds) and, as pre-registered, by what the search gains (mean share found by greedy-distance and greedy-posterior over the three batteries, 985 photos):
+**Overview prior v2 (`02b`).** Run after `03b`, `05` and `06` (below), which showed the bottleneck is the overview prior, not the detector or the policy, so `02b` tries to improve the prior at the same 128×96 altitude. Each change is one experiment, scored out-of-fold against the ≥25 %-overlap target (mean ± std over 5 folds) and, as pre-registered, by what the search gains (mean share found by greedy-distance and greedy-posterior over the three batteries, 985 photos):
 
 | Prior | Within-image AUC | Recall@8 | Search score |
 |---|---|---|---|
@@ -63,6 +63,10 @@ This sits above the 0.60–0.75 recall@8 band that fixed the altitude in `02`, s
 
 ImageNet pretraining is decisive: the scratch CNN barely learns from ~1,500 photos. Soft labels are best on average, but the centre rule lies within one fold-std and is chosen by the pre-registered simplicity rule; focal loss and hard negatives do not help. Once the drone looks at a cell, the detector almost always recognises the person (within-image AUC ≈ 0.98), so the open problem is *where* to look. Many of the most confident "false alarms" are unlabelled bystanders in park scenes, so measured precision is a lower bound. Platt scaling: ECE 0.040 → 0.007.
 
+**Detector generalisation audit (`03b`).** Audits the detector chosen in `03`: at the same class mix, it scores AP 0.987 on its training cells, 0.923 on the early-stopping fold and 0.881 on unseen sites. Early stopping removes the small post-peak drop (≤ 0.016). Most of the train–test gap comes from two folds with new terrain (GOR; BRA/JAS/TRS), so it is site shift, not memorisation. The 5 % false-alarm threshold transfers poorly (1–20 % on new sites). Soft labels beat centre labels on 4 of 5 folds (+0.031 AP), not significant with 5 folds.
+
+**Block detector (`03c`, v3 extension C).** Trained for the altitude action of `06d` (see v3 below), with the same nested 5-fold protocol as `03`. A ResNet-18 on 2×2-cell blocks at half resolution (mid altitude), One block scan reaches AP 0.767 (ROC-AUC 0.933, folds 0.730 ± 0.127) against 0.815 (0.955, 0.812 ± 0.098) for the cell detector's best of four low passes, so the scan is coarser but usable. As evidence for the belief map, a block that fires multiplies the odds of a person by 13.7, a silent block by 0.19; Platt ECE 0.024 → 0.007. The worst fold (AP 0.544) is new terrain again (site shift). A find still needs a low visit. Full numbers: `results/block_detector/`.
+
 **Search environment and baselines (`05`, prior v2).** Share of a photo's people found within the battery (985 training-pool photos with people, cross-fitted over folds, CNN detector); the three batteries let the lawnmower sweep 16, 24 and 32 of the 48 cells. In italics: the same rule with the v1 prior of `02`:
 
 | Strategy | Battery 16 | Battery 24 | Battery 32 |
@@ -77,8 +81,6 @@ ImageNet pretraining is decisive: the scratch CNN barely learns from ~1,500 phot
 | Oracle (knows where people are) | 0.949 | 0.956 | 0.956 |
 
 Using the overview triples what the sweep finds at the tightest battery. Distance-aware rules still win under a battery, but by less than with the v1 prior (+0.003 to +0.013 over greedy-overview, was +0.025 to +0.076): a sharper prior already puts likely cells close together. The belief map adds nothing to a greedy rule. The trained detector costs 0.03–0.04 against a perfect one and brings 1–2 false alarms per photo. The gap to the oracle shrank to 0.100 / 0.047 / 0.028 (v1: 0.28 / 0.16 / 0.13), which is all the room left for the RL agent. Full tables: `results/env_ov2/baselines.json` (v1: `results/env/`).
-
-**Detector generalisation audit (`03b`).** At the same class mix, the chosen detector scores AP 0.987 on its training cells, 0.923 on the early-stopping fold and 0.881 on unseen sites. Early stopping removes the small post-peak drop (≤ 0.016). Most of the train–test gap comes from two folds with new terrain (GOR; BRA/JAS/TRS), so it is site shift, not memorisation. The 5 % false-alarm threshold transfers poorly (1–20 % on new sites). Soft labels beat centre labels on 4 of 5 folds (+0.031 AP), not significant with 5 folds.
 
 **RL search agents (`06`).** Folds 1–4 (817 photos with people), mean over 3 seeds, cross-fitted, overview prior v2; the agent is a residual policy that starts as the greedy-posterior rule and learns corrections:
 
@@ -99,18 +101,18 @@ PPO beats the lawnmower by 25–56 points but **ties** the best hand-written rul
 
 ### v3: when does learning pay off?
 
-With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and people who stay put, greedy search is close to optimal, which explains the tie: the untrained residual agent already matches trained PPO, one-step lookahead gains ≤ 0.007, and the oracle gap is missing information (the prior), not bad decisions. The v3 extensions break these conditions one at a time, on the same frozen perception and the same cross-fitted protocol (tune on fold 0, report folds 1–4 × 3 seeds, paired tests with Holm):
+With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and people who stay put, greedy search is close to optimal, which explains the tie in `06`: the untrained residual agent already matches trained PPO, one-step lookahead gains ≤ 0.007, and the oracle gap is missing information (the prior), not bad decisions. The v3 extensions break these conditions one at a time, on the same frozen perception and the same cross-fitted protocol (tune on fold 0, report folds 1–4 × 3 seeds, paired tests with Holm):
 
-| Id | Extension | Notebook | Status |
+| Notebook | Id | Extension | Status |
 |---|---|---|---|
-| A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | `06b` | done |
-| B | Planner ladder: MCTS on the belief (with moving people, A3), imitation (BC + DAgger) then PPO fine-tuning | `06c` | to build |
-| C | Altitude action: 48 low visits + 12 cheaper, coarser block scans | `03c`, `06d` | detector done, agent to build |
-| D | Findability: which people are hard to find, and why | `08` | done |
-| E | Uncertainty channel: overview-ensemble spread as an extra observation | `06e` | running |
-| G | Demo: Gradio app and search animations | `09` | to build |
+| `03c`, `06d` | C | Altitude action: 48 low visits + 12 cheaper, coarser block scans (`03c` block detector, `06d` agent) | detector done, agent to build |
+| `06b` | A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | done |
+| `06c` | B | Planner ladder: MCTS on the belief (moving-people world from `06b`), imitation (BC + DAgger) then PPO fine-tuning | to build |
+| `06e` | E | Uncertainty channel: spread of the `02b` overview ensemble as an extra observation | running |
+| `08` | D | Findability: which people are hard to find, and why | done |
+| `09` | G | Demo: Gradio app and search animations | to build |
 
-**Harder worlds (`06b`, A).** Same frozen perception and the same PPO settings as `06`; only the world changes. Score = share of people found (A2: survival-weighted share, a find at battery *b* is worth exp(−*b*/25)). Folds 1–4, PPO = mean of 3 seeds; "best rule" is picked on fold 0; paired tests with Holm over 36 comparisons:
+**Harder worlds (`06b`, v3 extension A).** Same frozen perception and the same PPO settings as `06`; only the world changes. Score = share of people found (A2: survival-weighted share, a find at battery *b* is worth exp(−*b*/25)). Folds 1–4, PPO = mean of 3 seeds; "best rule" is picked on fold 0; paired tests with Holm over 36 comparisons:
 
 | World | Battery | Lawnmower | Best rule | Rollout | **PPO** | Oracle | PPO − best rule |
 |---|---|---|---|---|---|---|---|
@@ -121,9 +123,7 @@ With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and p
 
 A bigger area does not make greedy search worse: the oracle gap of the mosaic matches the base world, and PPO ties the best rule. A time-critical reward rewards finding people early, which greedy-distance already does, so PPO is 0.006 behind. **When people move, learning pays off:** the greedy rules lose a third of what the oracle finds, and PPO beats every rule at every battery (all Holm p < 0.001, wins on 229–268 photos vs. 67–80 losses), closing 19–25 % of the oracle gap. It does this mainly by revisiting less (8.3 revisits per episode vs. 13.7 for greedy-posterior and 16.4 for greedy-distance). The one-step rollout planner assumes a static world and falls to 0.54, below the greedy rules. The moving-people world is therefore where the planners of `06c` must compete. Full numbers: `results/worlds/`, `results/rl_worlds/`, figures `figures/worlds/`.
 
-**Block detector (`03c`, for C).** A ResNet-18 on 2×2-cell blocks at half resolution (mid altitude), nested 5-fold. One block scan reaches AP 0.767 (ROC-AUC 0.933, folds 0.730 ± 0.127) against 0.815 (0.955, 0.812 ± 0.098) for the cell detector's best of four low passes, so the scan is coarser but usable. As evidence for the belief map, a block that fires multiplies the odds of a person by 13.7, a silent block by 0.19; Platt ECE 0.024 → 0.007. The worst fold (AP 0.544) is new terrain again (site shift). A find still needs a low visit. Full numbers: `results/block_detector/`.
-
-**Findability (`08`, D).** SAM box-prompted masks for all 2,892 people in the training pool, with size, colour contrast (ΔE), brightness contrast, local clutter and group size, related to three outcomes: in the overview's top 8 (0.812 of people), detector fires when visited (0.968), found by the search (greedy-distance 0.894, PPO 0.878, lawnmower 0.483). Of the 307 people greedy search misses, **77 % are search misses** (the prior ranks their cell 18th on median vs. 2nd for found people) and only 23 % are detector misses. Pooled odds ratios: the detector finds larger people (OR 2.36 per log-area unit), people in groups (2.28) and higher-contrast people (ΔE 1.39), and struggles in clutter (0.71). But these effects do not transfer across sites: a site-grouped logistic model predicts every outcome at chance (AUC 0.42–0.53), so person features are not used as a search input. Hardest sites: TRS (found 0.73) and ZRI (crowds the prior misses). Full numbers: `results/findability/`, figures `figures/findability/`.
+**Findability (`08`, v3 extension D).** Combines the overview prior of `02b`, the detector of `03` and the search routes of `05` and `06`. SAM box-prompted masks for all 2,892 people in the training pool, with size, colour contrast (ΔE), brightness contrast, local clutter and group size, related to three outcomes: in the overview's top 8 (0.812 of people), detector fires when visited (0.968), found by the search (greedy-distance 0.894, PPO 0.878, lawnmower 0.483). Of the 307 people greedy search misses, **77 % are search misses** (the prior ranks their cell 18th on median vs. 2nd for found people) and only 23 % are detector misses. Pooled odds ratios: the detector finds larger people (OR 2.36 per log-area unit), people in groups (2.28) and higher-contrast people (ΔE 1.39), and struggles in clutter (0.71). But these effects do not transfer across sites: a site-grouped logistic model predicts every outcome at chance (AUC 0.42–0.53), so person features are not used as a search input. Hardest sites: TRS (found 0.73) and ZRI (crowds the prior misses). Full numbers: `results/findability/`, figures `figures/findability/`.
 
 ## Notebooks
 
