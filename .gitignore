@@ -89,3 +89,4 @@ results/rl*/**/model.pt
 !results/block_detector/*/oof.npz
 !results/findability/masks_sample.npz
 !results/findability/*.csv.gz
+!results/worlds/*.csv.gz

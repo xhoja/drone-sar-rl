@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (13 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites, all on the v2 prior. Result so far: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`) and the findability analysis (`08`). Built and smoke-tested, not yet run: harder worlds (`06b`) and the uncertainty channel (`06e`). Still to build: planners + distillation (`06c`), altitude action (`06d`), demo (`09`). The locked test set (`07`) is opened once, after v3 is frozen. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (17 Nov 2026):** data, overview model (+ a stronger v2 prior), cell detector (+ generalisation audit), search environment, baselines and RL agents are done and evaluated on unseen sites, all on the v2 prior. Result so far: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`), the findability analysis (`08`) and the harder worlds (`06b`), where **PPO beats every hand-written rule for the first time, by 6–8 points, when people move**. Built and smoke-tested, not yet run: the uncertainty channel (`06e`). Still to build: planners + distillation (`06c`), altitude action (`06d`), demo (`09`). The locked test set (`07`) is opened once, after v3 is frozen. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Results so far
 
@@ -96,12 +96,23 @@ With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and p
 
 | Id | Extension | Notebook | Status |
 |---|---|---|---|
-| A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | `06b` | built, run pending |
+| A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | `06b` | done |
 | B | Planner ladder: MCTS on the belief, imitation (BC + DAgger) then PPO fine-tuning | `06c` | to build |
 | C | Altitude action: 48 low visits + 12 cheaper, coarser block scans | `03c`, `06d` | detector done, agent to build |
 | D | Findability: which people are hard to find, and why | `08` | done |
 | E | Uncertainty channel: overview-ensemble spread as an extra observation | `06e` | built, run pending |
 | G | Demo: Gradio app and search animations | `09` | to build |
+
+**Harder worlds (`06b`, A).** Same frozen perception and the same PPO settings as `06`; only the world changes. Score = share of people found (A2: survival-weighted share, a find at battery *b* is worth exp(−*b*/25)). Folds 1–4, PPO = mean of 3 seeds; "best rule" is picked on fold 0; paired tests with Holm over 36 comparisons:
+
+| World | Battery | Lawnmower | Best rule | Rollout | **PPO** | Oracle | PPO − best rule |
+|---|---|---|---|---|---|---|---|
+| Base (6×8) | 16 / 24 / 32 | 0.262 / 0.451 / 0.661 | 0.841 / 0.903 / 0.915 | (best) | 0.825 / 0.900 / 0.916 | 0.938 / 0.947 / 0.947 | tie |
+| A1 mosaic (12×16) | 64 / 96 / 128 | 0.314 / 0.459 / 0.588 | 0.841 / 0.885 / 0.911 | 0.826 / 0.886 / 0.907 | 0.826 / 0.880 / 0.905 | 0.942 | tie |
+| A2 time-critical | 16 / 24 / 32 | 0.140 / 0.178 / 0.199 | 0.593 / 0.608 / 0.610 | 0.595 / 0.605 / 0.606 | 0.586 / 0.602 / 0.604 | 0.713 / 0.716 / 0.716 | −0.006 (sig.) |
+| **A3 moving people** | 16 / 24 / 32 | 0.239 / 0.399 / 0.541 | 0.627 / 0.659 / 0.674 | 0.538 / 0.542 / 0.537 | **0.689 / 0.740 / 0.754** | 0.963 / 0.987 / 0.989 | **+0.063 / +0.081 / +0.080** |
+
+A bigger area does not make greedy search worse: the oracle gap of the mosaic matches the base world, and PPO ties the best rule. A time-critical reward rewards finding people early, which greedy-distance already does, so PPO is 0.006 behind. **When people move, learning pays off:** the greedy rules lose a third of what the oracle finds, and PPO beats every rule at every battery (all Holm p < 0.001, wins on 229–268 photos vs. 67–80 losses), closing 19–25 % of the oracle gap. It does this mainly by revisiting less (8.3 revisits per episode vs. 13.7 for greedy-posterior and 16.4 for greedy-distance). The one-step rollout planner assumes a static world and falls to 0.54, below the greedy rules. The moving-people world is therefore where the planners of `06c` must compete. Full numbers: `results/worlds/`, `results/rl_worlds/`, figures `figures/worlds/`.
 
 **Block detector (`03c`, for C).** A ResNet-18 on 2×2-cell blocks at half resolution (mid altitude), nested 5-fold. One block scan reaches AP 0.767 (ROC-AUC 0.933, folds 0.730 ± 0.127) against 0.815 (0.955, 0.812 ± 0.098) for the cell detector's best of four low passes, so the scan is coarser but usable. As evidence for the belief map, a block that fires multiplies the odds of a person by 13.7, a silent block by 0.19; Platt ECE 0.024 → 0.007. The worst fold (AP 0.544) is new terrain again (site shift). A find still needs a low visit. Full numbers: `results/block_detector/`.
 
@@ -123,7 +134,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | executed |
 | [`06_rl_training`](notebooks/06_rl_training.ipynb) | Residual MaskablePPO and REINFORCE, rollout planner, fold-0 tuning, cross-fitted folds 1–4 × 3 seeds, belief-map, greedy-term and raw-pixel ablations, paired tests, behaviour (overview prior v2; v1 run in `archive/prior_v1/`) | executed |
 | [`03c_block_detector`](notebooks/03c_block_detector.ipynb) | v3: mid-altitude detector on 2×2-cell blocks (for the altitude action): block AP 0.767 vs. 0.815 for four low passes, LR 13.7 fire / 0.19 silent | executed |
-| [`06b_harder_worlds`](notebooks/06b_harder_worlds.ipynb) | v3: when does learning pay off? Photo mosaic 12×16, time-critical reward, moving people; rules vs. PPO vs. oracle per world | built, run pending (local) |
+| [`06b_harder_worlds`](notebooks/06b_harder_worlds.ipynb) | v3: when does learning pay off? Photo mosaic 12×16, time-critical reward, moving people; rules vs. PPO vs. oracle per world: PPO ties in the mosaic, is 0.006 behind under time pressure, beats every rule by 0.06–0.08 when people move | executed (local) |
 | [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane | built, run pending (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos) | built, runs once after v3 is frozen |
 | [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |
