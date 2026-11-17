@@ -108,7 +108,7 @@ With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and p
 |---|---|---|---|
 | `03c`, `06d` | C | Altitude action: 48 low visits + 12 cheaper, coarser block scans (`03c` block detector, `06d` agent) | detector done, agent to build |
 | `06b` | A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | done |
-| `06c` | B | Planner ladder on the moving-people world from `06b`: found-aware greedy, movement-aware rollout and MCTS, imitation (BC + DAgger) then PPO fine-tuning | building |
+| `06c` | B | Planner ladder on the moving-people world from `06b`: found-aware greedy, movement-aware rollout and MCTS, imitation (BC + DAgger) then PPO fine-tuning | built, run pending |
 | `06e` | E | Uncertainty channel: spread of the `02b` overview ensemble as an extra observation | done |
 | `08` | D | Findability: which people are hard to find, and why | done |
 | `09` | G | Demo: Gradio app and search animations | to build |
@@ -156,7 +156,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`05_environment_baselines`](notebooks/05_environment_baselines.ipynb) | Gymnasium search environment (battery + return-home mask, belief map), 3 battery levels, 7 cross-fitted baselines, CNN vs. oracle detector, battery vs. visit budget | executed |
 | [`06_rl_training`](notebooks/06_rl_training.ipynb) | Residual MaskablePPO and REINFORCE, rollout planner, fold-0 tuning, cross-fitted folds 1–4 × 3 seeds, belief-map, greedy-term and raw-pixel ablations, paired tests, behaviour (overview prior v2; v1 run in `archive/prior_v1/`) | executed |
 | [`06b_harder_worlds`](notebooks/06b_harder_worlds.ipynb) | v3: when does learning pay off? Photo mosaic 12×16, time-critical reward, moving people; rules vs. PPO vs. oracle per world: PPO ties in the mosaic, is 0.006 behind under time pressure, beats the original rules by 0.06–0.08 when people move but loses to a rule with a corrected (found-aware) belief | executed (local) |
-| `06c_planners` | v3: moving-people world with a found-aware belief: greedy, movement-aware rollout and MCTS, imitation (BC + DAgger) + PPO fine-tuning, quality vs. decision time | building |
+| [`06c_planners`](notebooks/06c_planners.ipynb) | v3: moving-people world with a found-aware belief: greedy, movement-aware rollout and MCTS, PPO, imitation (BC + DAgger) + PPO fine-tuning, quality vs. decision time | built, run pending (local, ~4.5 h) |
 | `06d_altitude` | v3: altitude action with the `03c` block detector | planned |
 | [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane: small calibration information, no ranking information; greedy-UCB picks κ = 0, PPO + spread ties PPO | executed (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos) | built, runs once after v3 is frozen |
@@ -190,10 +190,11 @@ pytest
 ```
 src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview.py · detector.py · yolo.py
                 env.py (search environment, any grid, belief map, time-critical reward, moving people)
-                baselines.py · rl.py · rl_eval.py · worlds.py (photo mosaics) · metrics.py · registry.py · recover.py
+                baselines.py · planners.py (movement-aware rollout, MCTS) · distill.py (BC + DAgger) · rl.py · rl_eval.py
+                worlds.py (photo mosaics) · metrics.py · registry.py · recover.py
 scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · build_blocks
                 test_overlap · train_overview · predict_overview_oof · build_uncertainty · train_detector
-                detector_overfit · train_yolo · build_episodes · run_baselines · train_rl · findability_features
+                detector_overfit · train_yolo · build_episodes · run_baselines · train_rl · run_planners · distill · findability_features
                 score_test (lockbox scoring)
 notebooks/      executed notebooks, one per stage
 data/processed/ folds.json, splits.json, test_clean.json, episodes.npz, episodes_ov2.npz (committed); overviews, patches, cells.csv (regenerable)

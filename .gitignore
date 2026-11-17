@@ -91,3 +91,6 @@ results/rl*/**/model.pt
 !results/findability/*.csv.gz
 !results/worlds/*.csv.gz
 !results/uncertainty/*.csv.gz
+# notebook 06c: planner episode tables committed, distilled models not
+results/planners/**/model.pt
+!results/planners/**/*.csv.gz

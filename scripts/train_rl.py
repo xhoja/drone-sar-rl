@@ -20,6 +20,10 @@ skipped, so an interrupted grid resumes. CPU only; one core per run.
     python scripts/train_rl.py --tag a1_ppo --algo ppo --episodes data/processed/episodes_mosaic.npz --levels 64 96 128
     python scripts/train_rl.py --tag a2_ppo --algo ppo --tau 25
     python scripts/train_rl.py --tag a3_ppo --algo ppo --move-rate 0.05
+    # planners (notebook 06c): found-aware belief; PPO fine-tuning of a distilled policy
+    python scripts/train_rl.py --tag b_ppo_fa --algo ppo --move-rate 0.05 --found-aware
+    python scripts/train_rl.py --tag b_ppo_ft --algo ppo --move-rate 0.05 --found-aware \
+        --init-from 'results/planners/distill/fold{fold}_seed{seed}/model.pt'
 """
 
 from __future__ import annotations
@@ -76,6 +80,9 @@ def main() -> None:
     ap.add_argument("--levels", type=int, nargs="+", default=None, help="battery levels (lawnmower cells on the episodes' grid)")
     ap.add_argument("--tau", type=float, default=None, help="A2: time-critical reward exp(-battery used / tau)")
     ap.add_argument("--move-rate", type=float, default=None, help="A3: people move, rate per battery unit")
+    ap.add_argument("--found-aware", action="store_true", help="06c: a cell where the detector fired returns to the base rate")
+    ap.add_argument("--init-from", default=None,
+                    help="06c: GridNet state dict to initialise the PPO encoder; {fold} and {seed} are filled in")
     ap.add_argument("--eval-every", type=int, default=None)
     ap.add_argument("--jobs", type=int, default=max(1, min(8, (mp.cpu_count() or 2) - 1)))
     ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes.npz")
@@ -89,7 +96,8 @@ def main() -> None:
         ap.error(f"{args.pixels} not found: run scripts/build_overviews.py --size 128 96 on Colab first")
 
     cfg = RLConfig(algo=args.algo, detector=args.detector, include_empty=args.include_empty,
-                   channels=NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else WITH_UNC if args.uncertainty else RL_CHANNELS, residual=not args.no_residual)
+                   channels=NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else WITH_UNC if args.uncertainty else RL_CHANNELS, residual=not args.no_residual,
+                   found_aware=args.found_aware)
     for k, v in {"steps": args.steps, "lr": args.lr, "ent_coef": args.ent, "n_steps": args.n_steps,
                  "episodes_per_update": args.episodes_per_update, "eval_every": args.eval_every,
                  "beta0": args.beta0, "tau": args.tau, "move_rate": args.move_rate,
@@ -105,6 +113,10 @@ def main() -> None:
                 continue
             c = asdict(cfg)
             c["seed"] = s
+            if args.init_from:
+                c["init_from"] = str(args.init_from).format(fold=f, seed=s)
+                if not Path(c["init_from"]).exists():
+                    ap.error(f"{c['init_from']} not found (run scripts/distill.py first)")
             specs.append({"cfg": c, "fold": f, "out": str(out), "episodes": str(args.episodes),
                           "pixels": str(args.pixels) if args.pixels else None})
     print(f"[{args.tag}] {len(specs)} runs to do, {args.jobs} in parallel | {asdict(cfg)}")

@@ -88,6 +88,9 @@ class RLConfig:
     # harder worlds (notebook 06b): time-critical reward exp(-battery used / tau); moving people
     tau: float | None = None
     move_rate: float = 0.0
+    # notebook 06c: found-aware belief (a cell where the detector fired returns to the base rate); warm start
+    found_aware: bool = False
+    init_from: str | None = None  # GridNet state dict (e.g. a distilled policy); its encoder initialises PPO
     # bookkeeping
     seed: int = 0
     eval_every: int = 50_000
@@ -235,7 +238,8 @@ def make_env(data: EpisodeData, idx, cfg: RLConfig, belief: BeliefModel, battery
                      channels=cfg.channels, step_penalty=0.0, reward_mode="share",
                      augment=cfg.augment if augment is None else augment,
                      battery_choices=None if battery is not None else batteries, budget_scale=max(batteries),
-                     seed=seed, tau=getattr(cfg, "tau", None), move_rate=getattr(cfg, "move_rate", 0.0))
+                     seed=seed, tau=getattr(cfg, "tau", None), move_rate=getattr(cfg, "move_rate", 0.0),
+                     found_aware=getattr(cfg, "found_aware", False))
 
 
 def episode_indices(data: EpisodeData, folds, include_empty=False) -> np.ndarray:
@@ -369,6 +373,11 @@ def train_ppo(data, train_idx, cfg: RLConfig, belief, on_eval=None, log=print):
                         n_epochs=cfg.n_epochs, gamma=cfg.gamma, gae_lambda=cfg.gae_lambda, clip_range=cfg.clip_range,
                         ent_coef=cfg.ent_coef, seed=cfg.seed, verbose=0, device="cpu",
                         policy_kwargs=sb3_policy_kwargs(cfg))
+    if cfg.init_from:  # warm start: the policy encoder (cell logits) from a GridNet, e.g. distilled from a planner
+        sd = torch.load(cfg.init_from, map_location="cpu")
+        enc = {k[len("enc."):]: v for k, v in sd.items() if k.startswith("enc.")}
+        model.policy.features_extractor.enc.load_state_dict(enc)
+        log(f"    [ppo] encoder initialised from {cfg.init_from}")
     history = []
 
     class Eval(BaseCallback):
