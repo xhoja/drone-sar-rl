@@ -106,7 +106,7 @@ With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and p
 
 | Notebook | Id | Extension | Status |
 |---|---|---|---|
-| `03c`, `06d` | C | Altitude action: 48 low visits + 12 cheaper, coarser block scans (`03c` block detector, `06d` agent) | detector done, agent to build |
+| `03c`, `06d` | C | Altitude action: 48 low visits + 12 cheaper, coarser block scans (`03c` block detector, `06d` agent) | detector done; `06d` built, not run |
 | `06b` | A | Harder worlds: 2×2 photo mosaic (12×16 grid), time-critical reward exp(−b/τ), moving person | done |
 | `06c` | B | Planner ladder on the moving-people world from `06b`: found-aware greedy, movement-aware rollout and MCTS, imitation (BC + DAgger) then PPO fine-tuning | done |
 | `06e` | E | Uncertainty channel: spread of the `02b` overview ensemble as an extra observation | done |
@@ -172,7 +172,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`06_rl_training`](notebooks/06_rl_training.ipynb) | Residual MaskablePPO and REINFORCE, rollout planner, fold-0 tuning, cross-fitted folds 1–4 × 3 seeds, belief-map, greedy-term and raw-pixel ablations, paired tests, behaviour (overview prior v2; v1 run in `archive/prior_v1/`) | executed |
 | [`06b_harder_worlds`](notebooks/06b_harder_worlds.ipynb) | v3: when does learning pay off? Photo mosaic 12×16, time-critical reward, moving people; rules vs. PPO vs. oracle per world: PPO ties in the mosaic, is 0.006 behind under time pressure, beats the original rules by 0.06–0.08 when people move but loses to a rule with a corrected (found-aware) belief | executed (local) |
 | [`06c_planners`](notebooks/06c_planners.ipynb) | v3: moving-people world with a found-aware belief: greedy, movement-aware rollout and MCTS, PPO, imitation (BC + DAgger) + PPO fine-tuning, quality vs. decision time | done |
-| `06d_altitude` | v3: altitude action with the `03c` block detector | planned |
+| [`06d_altitude`](notebooks/06d_altitude.ipynb) | v3: altitude action: 12 block scans (`03c` block detector) beside the 48 low visits; scan rules vs. PPO over a pre-registered scan-cost sweep | built, not run |
 | [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane: small calibration information, no ranking information; greedy-UCB picks κ = 0, PPO + spread ties PPO | executed (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos) | built, runs once after v3 is frozen |
 | [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |

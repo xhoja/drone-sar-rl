@@ -14,6 +14,8 @@ Every policy is a callable ``policy(env) -> action`` that only uses what a real 
 | greedy_ucb(k)     | belief shifted by k ensemble spreads, sigmoid(logit b + k*sd) / cost (06e)     |
 | oracle            | undiscovered detectable people / cost (knows the answer; not reachable)       |
 | rollout           | belief + value of a greedy-posterior rollout after the visit (one-step lookahead)|
+| scan_greedy(k)    | altitude world (06d): best low visit b/cost vs best scan k * block mass / scan cost |
+| scan_first(k)     | altitude world (06d): k scans by block mass / scan cost, then greedy-posterior  |
 
 ``rollout`` is not part of the seven notebook-05 baselines; it is the strongest non-learned planner,
 added in notebook 06 so that an RL win cannot be explained by "any lookahead would do".
@@ -27,6 +29,7 @@ from sar.env import BeliefModel, SearchEnv, lawnmower_battery
 
 
 def _best(score: np.ndarray, mask: np.ndarray) -> int:
+    mask = mask[: len(score)]  # altitude world (06d): cell scores only ever choose among the low visits
     s = np.where(mask, score, -np.inf)
     return int(np.argmax(s))
 
@@ -126,7 +129,7 @@ class OraclePolicy:
     name = "oracle"
 
     def __call__(self, env):
-        m = env.action_masks()
+        m = env.action_masks()[: env.g.n]
         gain = np.zeros(env.g.n)
         if env.n_people:
             gain = (env.person_cells[~env.found].sum(axis=0) * env.fires).astype(np.float64)
@@ -154,7 +157,7 @@ class RolloutPolicy:
     def __call__(self, env):
         CENTRES, HOME_DIST, n = env.g.centres, env.g.home_dist, env.g.n
 
-        m = env.action_masks()
+        m = env.action_masks()[:n]
         cand = np.flatnonzero(m)
         if len(cand) == 1:
             return int(cand[0])
@@ -191,6 +194,57 @@ class RolloutPolicy:
             pos[r] = CENTRES[nxt[r]]
         # ties (common late in an episode): prefer the cheaper cell
         return int(cand[np.lexsort((env.costs()[cand], -val))[0]])
+
+
+# ---------------------------------------------------------------------------
+# Altitude action (v3 extension C, notebook 06d): rules that may also scan 2x2 blocks
+# ---------------------------------------------------------------------------
+
+
+def block_mass(env) -> np.ndarray:
+    """(n_blocks,) belief that a block still holds a person in a cell not yet visited: 1 - prod(1 - b_i)."""
+    b = np.where(env.visited, 0.0, env.belief)[env.g.block_cells]
+    return 1 - np.prod(1 - b, axis=1)
+
+
+class ScanGreedy:
+    """One rule for both altitudes: the best low visit by belief / cost against the best scan by
+    kappa * block mass / scan cost. kappa = 0 never scans (= greedy-posterior); larger kappa scans more.
+
+    kappa is the price of a scan's information in found people per unit of block mass: a scan finds
+    nobody, it only sharpens the belief of four cells. kappa is tuned on fold 0 per scan cost. This is
+    also the base rule of the residual PPO agent with scans (its block logits start at
+    log(kappa * mass / scan cost)).
+    """
+
+    def __init__(self, kappa: float):
+        self.kappa = float(kappa)
+        self.name = f"scan_greedy_{kappa:g}"
+
+    def __call__(self, env):
+        m = env.action_masks()
+        n = env.g.n
+        sv = np.where(m[:n], env.belief / env.costs(), -np.inf)
+        if not env.nb or self.kappa <= 0 or not m[n:].any():
+            return int(np.argmax(sv))
+        ss = np.where(m[n:], self.kappa * block_mass(env) / env.scan_costs(), -np.inf)
+        return int(n + np.argmax(ss)) if ss.max() > sv.max() else int(np.argmax(sv))
+
+
+class ScanFirst:
+    """Climb first: scan up to k blocks, each time the one with the most block mass per battery, then
+    greedy-posterior on the low visits (the practice of searching from altitude before descending)."""
+
+    def __init__(self, k: int):
+        self.k = int(k)
+        self.name = f"scan_first_{k}"
+
+    def __call__(self, env):
+        m = env.action_masks()
+        n = env.g.n
+        if env.nb and env.scans < self.k and m[n:].any():
+            return int(n + np.argmax(np.where(m[n:], block_mass(env) / env.scan_costs(), -np.inf)))
+        return _best(env.belief / env.costs(), m)
 
 
 def baseline_policies(train_labels: np.ndarray, seed: int = 0) -> list:

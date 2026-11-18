@@ -37,6 +37,17 @@ One episode = one HERIDAL photo seen as a 6x8 grid of 500x500 px cells.
   rate (without it, a found person or a false alarm keeps the cell's belief high and greedy rules
   keep revisiting it).
 
+- **Altitude action** (v3 extension C, notebook 06d). With ``scan_cost`` set, the drone can also climb
+  and **scan a 2x2 block** of cells at mid altitude (the 6x8 grid has 3x4 blocks): actions 0..47 are
+  low visits as before, actions 48..59 scans. A scan costs ``scan_cost`` plus the flight to the
+  block centre and leaves the drone there. The block detector of notebook 03c returns its calibrated,
+  out-of-fold probability q that the block holds a person (``EpisodeData.block_cal_logit``, attached
+  with :meth:`EpisodeData.attach_blocks`). The four cells' beliefs are updated by the block's
+  likelihood ratio LR = odds(q) / odds(block base rate): with P_B = 1 - prod(1 - b_i) the belief
+  that the block holds someone, b_i <- b_i * LR / (LR * P_B + 1 - P_B), the exact posterior if cells
+  are independent and the scan only sees whether the block is occupied. A scan never finds anyone:
+  a find still needs a low visit. Static world only. Each block can be scanned once.
+
 Everything is numpy: an episode step costs microseconds, so RL trains on CPU.
 """
 
@@ -50,7 +61,12 @@ import numpy as np
 ROWS, COLS = 6, 8
 HOME = (-0.5, -0.5)
 CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery")
-ALL_CHANNELS = CHANNELS + ("budget", "uncertainty")  # budget: this episode's battery / largest battery (multi-budget agents)
+ALL_CHANNELS = CHANNELS + ("budget", "uncertainty")
+# altitude action (notebook 06d), all broadcast to the block's four cells: scanned (block scanned),
+# scan_q (block detector's calibrated probability once scanned, else 0), scan_reachable (scan allowed now),
+# scan_cost (cost of scanning the block now / initial battery)
+SCAN_CHANNELS = ("scanned", "scan_q", "scan_reachable", "scan_cost")
+ALL_CHANNELS = ALL_CHANNELS + SCAN_CHANNELS  # budget: this episode's battery / largest battery (multi-budget agents)
 UNC_SCALE = 1.5  # uncertainty plane = min(prior_std / UNC_SCALE, 1); ~97% of training-pool cells lie below 1.5
 # "pixels" (optional, must be the last channel): the raw RGB overview, space-to-depth rearranged so each
 # grid cell carries its own PIX x PIX patch as 3*PIX*PIX planes (inverse of torch.nn.PixelShuffle(PIX)).
@@ -100,6 +116,7 @@ class EpisodeData:
     meta: dict = field(default_factory=dict)
     pixels: np.ndarray | None = None  # (N, ROWS*PIX, COLS*PIX, 3) uint8 overview, see attach_pixels
     prior_std: np.ndarray | None = None  # (N, rows, cols) ensemble spread of the overview logit (calibrated units)
+    block_cal_logit: np.ndarray | None = None  # (N, rows/2, cols/2) calibrated block-detector logit (03c OOF), see attach_blocks
 
     def __len__(self):
         return len(self.ids)
@@ -135,7 +152,8 @@ class EpisodeData:
         return EpisodeData(self.ids[idx], self.fold[idx], self.prior_logit[idx], self.det_logit[idx],
                            self.det_cal_logit[idx], self.det_thr[idx], self.person_cells[idx], self.n_people[idx],
                            dict(self.meta), None if self.pixels is None else self.pixels[idx],
-                           None if self.prior_std is None else self.prior_std[idx])
+                           None if self.prior_std is None else self.prior_std[idx],
+                           None if self.block_cal_logit is None else self.block_cal_logit[idx])
 
     def attach_pixels(self, path) -> "EpisodeData":
         """Load raw overview images (scripts/build_overviews.py --size 128 96) aligned to self.ids."""
@@ -148,6 +166,27 @@ class EpisodeData:
         if im.shape[1:] != (ROWS * PIX, COLS * PIX, 3):
             raise ValueError(f"overview images must be {COLS * PIX}x{ROWS * PIX}, got {im.shape[1:]}")
         self.pixels = im
+        return self
+
+    def attach_blocks(self, path) -> "EpisodeData":
+        """Load the block detector's out-of-fold calibrated logits (notebook 03c, oof.npz) aligned to self.ids.
+
+        The block scores must come from the same folds as the episodes (checked), so a photo's scan
+        outcome is always from a model that never saw it.
+        """
+        d = np.load(path, allow_pickle=False)
+        pos = {str(i): k for k, i in enumerate(d["ids"])}
+        missing = [i for i in self.ids if str(i) not in pos]
+        if missing:
+            raise ValueError(f"{len(missing)} episode photos missing from {path}, e.g. {missing[:3]}")
+        j = np.array([pos[str(i)] for i in self.ids])
+        if not (d["fold"][j] == self.fold).all():
+            raise ValueError("block-detector folds differ from the episodes' folds")
+        z = d["logits_calibrated"][j].astype(np.float32)
+        r, c = self.prior_logit.shape[1:]
+        if z.shape[1:] != (r // 2, c // 2):
+            raise ValueError(f"block grid must be {(r // 2, c // 2)}, got {z.shape[1:]}")
+        self.block_cal_logit = z
         return self
 
 
@@ -244,6 +283,17 @@ class Grid:
                         W[i, j] += 1 / 8
         self.walk = W
         self.moves = np.array([(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc])
+        # 2x2 blocks for the altitude action (defined when both sides are even)
+        if rows % 2 == 0 and cols % 2 == 0:
+            self.brows, self.bcols = rows // 2, cols // 2
+            self.nb = self.brows * self.bcols
+            r, c = self.centres[:, 0].astype(int), self.centres[:, 1].astype(int)
+            self.block_of = (r // 2) * self.bcols + c // 2
+            self.block_cells = np.stack([np.flatnonzero(self.block_of == j) for j in range(self.nb)])
+            self.block_centres = self.centres[self.block_cells].mean(axis=1)
+            self.block_home_dist = np.hypot(self.block_centres[:, 0] - HOME[0], self.block_centres[:, 1] - HOME[1])
+        else:
+            self.nb = 0
 
     @property
     def shape(self):
@@ -328,6 +378,7 @@ class BeliefModel:
     base_rate: float = 0.03
     lift_pos: float = 1.0
     lift_neg: float = 1.0
+    block_base_rate: float = 0.1  # share of positive 2x2 blocks (altitude action, notebook 06d)
 
     @classmethod
     def fit(cls, labels: np.ndarray) -> "BeliefModel":
@@ -339,7 +390,10 @@ class BeliefModel:
         p_n = yb.mean()
         lp = (yb & ya).sum() / max(ya.sum(), 1) / max(p_n, _EPS)
         ln = (yb & ~ya).sum() / max((~ya).sum(), 1) / max(p_n, _EPS)
-        return cls(base, float(lp), float(ln))
+        bb = 0.1
+        if g.nb:
+            bb = float(np.stack([y[:, cells].any(axis=1) for cells in g.block_cells], 1).mean())
+        return cls(base, float(lp), float(ln), bb)
 
     def update(self, belief: np.ndarray, visited: np.ndarray, a: int, q: float, neighbours=None) -> None:
         """In-place update of a flat belief after visiting cell a with calibrated detector probability q."""
@@ -349,6 +403,16 @@ class BeliefModel:
         nb = nbs[~visited[nbs]]
         if len(nb):
             belief[nb] = _prob(_odds(belief[nb]) * (bc * self.lift_pos + (1 - bc) * self.lift_neg))
+
+    def update_block(self, belief: np.ndarray, cells: np.ndarray, q: float) -> None:
+        """In-place update of the four cells of a scanned block, block detector probability q.
+
+        LR = odds(q) / odds(block base rate); P_B = 1 - prod(1 - b_i); b_i <- b_i LR / (LR P_B + 1 - P_B).
+        """
+        b = belief[cells]
+        pb = 1 - np.prod(1 - b)
+        lr = _odds(q) / _odds(self.block_base_rate)
+        belief[cells] = np.clip(b * lr / (lr * pb + 1 - pb), 0.0, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -375,7 +439,8 @@ class SearchEnv(gym.Env):
                  budget_mode: str = "battery", max_visits: int | None = None, step_penalty: float = 0.05,
                  fa_penalty: float = 0.0, augment: bool = False, sequential: bool = False, seed: int | None = None,
                  battery_choices=None, reward_mode: str = "people", budget_scale: float | None = None,
-                 tau: float | None = None, move_rate: float = 0.0, found_aware: bool = False):
+                 tau: float | None = None, move_rate: float = 0.0, found_aware: bool = False,
+                 scan_cost: float | None = None):
         super().__init__()
         if detector not in ("cnn", "oracle"):
             raise ValueError("detector must be 'cnn' or 'oracle'")
@@ -402,8 +467,19 @@ class SearchEnv(gym.Env):
             raise ValueError("'pixels' must be the last channel and needs data.attach_pixels(...)")
         if "uncertainty" in channels and data.prior_std is None:
             raise ValueError("'uncertainty' channel needs episodes with prior_std (scripts/build_uncertainty.py)")
+        self.scan_cost = None if scan_cost is None else float(scan_cost)
+        if self.scan_cost is not None:
+            if data.block_cal_logit is None and detector == "cnn":
+                raise ValueError("scans need block-detector scores: data.attach_blocks(...)")
+            if move_rate or budget_mode != "battery":
+                raise ValueError("the altitude action is defined for the static battery world only")
+        elif set(channels) & set(SCAN_CHANNELS):
+            raise ValueError(f"channels {set(channels) & set(SCAN_CHANNELS)} need scan_cost")
         self.data, self.detector, self.channels = data, detector, tuple(channels)
         self.g = grid(*data.prior_logit.shape[1:])
+        if self.scan_cost is not None and not self.g.nb:
+            raise ValueError("the altitude action needs an even number of rows and columns")
+        self.nb = self.g.nb if self.scan_cost is not None else 0
         if self.use_pixels and self.g.shape != (ROWS, COLS):
             raise ValueError("the pixels channel is only defined for the 6x8 grid")
         self.tau, self.move_rate = (float(tau) if tau else None), float(move_rate)
@@ -419,7 +495,7 @@ class SearchEnv(gym.Env):
         self.indices = np.arange(len(data)) if indices is None else np.asarray(indices)
         self.sequential, self._next = sequential, 0
         n = self.g.n
-        self.action_space = gym.spaces.Discrete(n)
+        self.action_space = gym.spaces.Discrete(n + self.nb)
         n_planes = len(self.channels) - 1 + PIX_PLANES if self.use_pixels else len(self.channels)
         self.observation_space = gym.spaces.Box(-1.0, 1.0, (n_planes, *self.g.shape), np.float32)
         if seed is not None:
@@ -448,6 +524,11 @@ class SearchEnv(gym.Env):
         else:
             self.fires = f(d.det_logit[i]).ravel() >= d.det_thr[i]
             self.q = _sigmoid(f(d.det_cal_logit[i]).ravel().astype(np.float64))
+        if self.nb:  # block detector: calibrated probability that the block holds a person
+            if self.detector == "oracle":
+                self.bq = np.where(has[self.g.block_cells].any(axis=1), 1 - 1e-4, 1e-4)
+            else:
+                self.bq = _sigmoid(f(d.block_cal_logit[i]).ravel().astype(np.float64))
         if self.move_rate:  # the photo's own detector outcome; cells a person walks into / out of use substitutes
             self.person_cells = pcells.copy()  # people move: never write into the episode data
             self.has0, self.fires0, self.q0 = has.copy(), self.fires.copy(), self.q.copy()
@@ -483,6 +564,9 @@ class SearchEnv(gym.Env):
         self.path, self.find_battery, self.false_alarms, self.steps = [], [], 0, 0
         self._dist = self.g.home_dist.copy()
         self.moves_made = 0
+        self.scanned = np.zeros(self.nb, bool)
+        self.scans, self.scan_battery = 0, 0.0
+        self.at_block = -1  # block whose centre the drone hovers over after a scan
         if self.move_rate:
             self._draw_substitutes()
         return self._obs(), self._info()
@@ -495,7 +579,26 @@ class SearchEnv(gym.Env):
             return np.ones(self.g.n)
         return 1 + self._dist
 
+    def scan_costs(self) -> np.ndarray:
+        """Battery cost of scanning each block from the current position (scan_cost + flight to its centre)."""
+        c = self.g.block_centres
+        return self.scan_cost + np.hypot(c[:, 0] - self.pos[0], c[:, 1] - self.pos[1])
+
+    def visit_mask(self) -> np.ndarray:
+        """Mask over the low visits only (the first rows*cols actions)."""
+        return self.action_masks()[: self.g.n]
+
     def action_masks(self) -> np.ndarray:
+        m = self._visit_mask()
+        if not self.nb:
+            return m
+        # a scan is allowed if the block is unscanned, still has an unvisited cell, the drone can scan and fly
+        # home, and at least one visit is still possible (no visit affordable = the episode is over)
+        s = (~self.scanned & ~self.visited[self.g.block_cells].all(axis=1)
+             & (self.scan_costs() + self.g.block_home_dist <= self.battery + 1e-9) & m.any())
+        return np.concatenate([m, s])
+
+    def _visit_mask(self) -> np.ndarray:
         if self.move_rate:  # people move: any cell but the current one may be worth (re)visiting
             m = np.ones(self.g.n, bool)
             if self.cur >= 0:
@@ -511,6 +614,9 @@ class SearchEnv(gym.Env):
         a = int(action)
         if not self.action_masks()[a]:
             raise ValueError(f"invalid action {a}: visited or unaffordable (use action_masks)")
+        if a >= self.g.n:
+            return self._scan(a - self.g.n)
+        self.at_block = -1
         cost = float(self.costs()[a])
         self.battery -= cost
         self.visited[a] = True
@@ -540,8 +646,24 @@ class SearchEnv(gym.Env):
         reward = gain - self.step_penalty - (self.fa_penalty if fired and not self.has_person[a] else 0.0)
         if self.move_rate:
             self._move(cost)
-        terminated = not self.action_masks().any()
+        terminated = not self._visit_mask().any()
         return self._obs(), float(reward), terminated, False, self._info()
+
+    def _scan(self, j: int):
+        """Climb, scan block j from its centre (no finds; the four cells' beliefs move by the block evidence)."""
+        cost = float(self.scan_costs()[j])
+        self.battery -= cost
+        self.scan_battery += cost
+        self.scanned[j] = True
+        self.scans += 1
+        self.steps += 1
+        self.path.append(self.g.n + j)
+        self.cur, self.at_block = -1, j
+        self.pos = tuple(self.g.block_centres[j])
+        self._dist = self.g.distances_from(self.pos)
+        self.belief_model.update_block(self.belief, self.g.block_cells[j], float(self.bq[j]))
+        terminated = not self._visit_mask().any()
+        return self._obs(), -float(self.step_penalty), terminated, False, self._info()
 
     # -- observation ---------------------------------------------------------
 
@@ -563,8 +685,18 @@ class SearchEnv(gym.Env):
                 v = np.zeros(self.g.n)
                 if self.cur >= 0:
                     v[self.cur] = 1
+                elif self.at_block >= 0:
+                    v[self.g.block_cells[self.at_block]] = 0.25
             elif ch == "reachable":
-                v = mask
+                v = mask[: self.g.n]
+            elif ch == "scanned":
+                v = self.scanned[self.g.block_of]
+            elif ch == "scan_q":
+                v = np.where(self.scanned, self.bq, 0.0)[self.g.block_of]
+            elif ch == "scan_reachable":
+                v = mask[self.g.n:][self.g.block_of]
+            elif ch == "scan_cost":
+                v = np.minimum(self.scan_costs() / self.battery0, 1.0)[self.g.block_of]
             elif ch == "cost":
                 v = np.minimum(self.costs() / self.battery0, 1.0)
             elif ch == "uncertainty":
@@ -587,14 +719,17 @@ class SearchEnv(gym.Env):
         n = self.n_people
         return {"image_id": self.image_id, "fold": int(self.data.fold[self.idx]), "flip": self.flip, "n_people": n,
                 "found": int(self.found.sum()), "share_found": float(self.found.mean()) if n else float("nan"),
-                "visits": self.steps, "battery_used": self.battery0 - self.battery, "false_alarms": self.false_alarms,
+                "visits": self.steps - getattr(self, "scans", 0), "battery_used": self.battery0 - self.battery, "false_alarms": self.false_alarms,
                 "first_find_battery": self.find_battery[0] if self.find_battery else float("nan"),
-                "first_find_visit": (next(k + 1 for k, a in enumerate(self.path) if self.fires[a] and self.has_person[a])
+                "first_find_visit": (next(k + 1 for k, a in enumerate(self.path)
+                                          if a < self.g.n and self.fires[a] and self.has_person[a])
                                      if self.find_battery else float("nan")),
                 "find_battery": list(self.find_battery), "path": list(self.path),
                 **({"survival": float(np.exp(-np.asarray(self.find_battery) / self.tau).sum() / n) if n else float("nan")}
                    if self.tau else {}),
-                **({"moves": self.moves_made, "revisits": self.steps - int(self.visited.sum())} if self.move_rate else {})}
+                **({"moves": self.moves_made, "revisits": self.steps - int(self.visited.sum())} if self.move_rate else {}),
+                **({"scans": self.scans, "scan_battery": self.scan_battery}
+                   if self.nb else {})}
 
     # -- moving people (A3) --------------------------------------------------
 

@@ -244,7 +244,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 ### Week of 16–22 Nov
 - [ ] A: finish `06b`
 - [x] B: `06c` planners + distillation: run locally 17 Nov (~4 h); learning beats corrected greedy in A3, planners tie
-- [ ] C: `06d` altitude environment + agent (needs `03c` OOF)
+- [ ] C: `06d` altitude environment + agent (needs `03c` OOF) — built + harness-tested 18 Nov (`SearchEnv(scan_cost=...)`, scan-greedy / scan-first rules, 60-action residual PPO; scan costs {0.5, 1, 2} pre-registered); run ≈ 3–3.5 h local
 - [ ] D: `08` analysis (needs SAM masks)
 
 ### Week of 23–29 Nov: lockbox test

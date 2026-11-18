@@ -33,13 +33,15 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from sar.env import ALL_CHANNELS, COLS, PIX, PIX_PLANES, ROWS, BeliefModel, EpisodeData, SearchEnv, lawnmower_battery
+from sar.env import (ALL_CHANNELS, COLS, PIX, PIX_PLANES, ROWS, SCAN_CHANNELS, BeliefModel, EpisodeData, SearchEnv,
+                     lawnmower_battery)
 
 LEVELS = (16, 24, 32)
 RL_CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery", "budget")
 NO_BELIEF = tuple(c for c in RL_CHANNELS if c != "belief")  # E6 ablation
 WITH_PIXELS = RL_CHANNELS + ("pixels",)  # raw-overview ablation: does the policy find cues the prior missed?
 WITH_UNC = RL_CHANNELS + ("uncertainty",)  # E12: overview-ensemble spread as an extra plane (notebook 06e)
+WITH_SCANS = RL_CHANNELS + SCAN_CHANNELS  # altitude action (notebook 06d): 48 cell logits + 12 block logits
 
 
 class PixelEncoder(nn.Module):
@@ -91,6 +93,9 @@ class RLConfig:
     # notebook 06c: found-aware belief (a cell where the detector fired returns to the base rate); warm start
     found_aware: bool = False
     init_from: str | None = None  # GridNet state dict (e.g. a distilled policy); its encoder initialises PPO
+    # notebook 06d: altitude action (scan 2x2 blocks); kappa0 = start weight of the scan rule in the block logits
+    scan_cost: float | None = None
+    kappa0: float = 1.0
     # bookkeeping
     seed: int = 0
     eval_every: int = 50_000
@@ -118,13 +123,23 @@ class GridEncoder(nn.Module):
     learned (start beta0) and the MLP's last layer starts at zero. The untrained agent therefore
     acts as a softened greedy-posterior rule, and RL learns only the corrections (residual policy
     learning; Silver et al., 2018; Johannink et al., 2019).
+
+    Altitude action (channels include the scan planes, notebook 06d): a second 1x1 MLP scores every
+    cell for scanning and the four scores of a 2x2 block are averaged into the block's logit, so the
+    output has rows*cols + (rows/2)*(cols/2) action logits. With residual=True the block logit adds
+    beta * log(kappa * m_j / s_j), m_j = 1 - prod(1 - b_i) over the block's unvisited cells and s_j the
+    scan-cost plane, kappa learned (start kappa0): the untrained agent is a softened ScanGreedy(kappa0).
     """
 
     def __init__(self, in_ch: int, width: int = 32, channels=None, residual: bool = False, beta0: float = 5.0,
-                 pix_feats: int = 16, grid_shape=(ROWS, COLS)):
+                 pix_feats: int = 16, grid_shape=(ROWS, COLS), kappa0: float = 1.0):
         super().__init__()
         self.grid_shape = tuple(int(v) for v in grid_shape)
         self.residual = residual
+        self.blocks = channels is not None and "scan_cost" in channels
+        if self.blocks:
+            ch = list(channels)
+            self.i_v, self.i_s = ch.index("visited"), ch.index("scan_cost")
         self.pixels = channels is not None and "pixels" in channels
         if self.pixels:  # in_ch counts the planes only; the pixel encoder adds pix_feats per cell
             self.n_planes = len(channels) - 1
@@ -135,6 +150,8 @@ class GridEncoder(nn.Module):
             self.i_b = channels.index("belief") if "belief" in channels else channels.index("prior")
             self.i_c = channels.index("cost")
             self.log_beta = nn.Parameter(torch.tensor(float(np.log(beta0))))
+            if self.blocks:
+                self.log_kappa = nn.Parameter(torch.tensor(float(np.log(max(kappa0, 1e-3)))))
         self.conv = nn.Sequential(
             nn.Conv2d(in_ch, width, 3, padding=1), nn.ReLU(),
             nn.Conv2d(width, width, 3, padding=1), nn.ReLU(),
@@ -143,10 +160,17 @@ class GridEncoder(nn.Module):
         self.ctx = nn.Linear(2 * width, width)
         self.score = nn.Sequential(nn.Conv2d(in_ch + 2 * width, width, 1), nn.ReLU(), nn.Conv2d(width, 1, 1))
         self.n_cells = self.grid_shape[0] * self.grid_shape[1]
-        self.out_dim = self.n_cells + 2 * width
+        self.n_actions = self.n_cells
+        if self.blocks:
+            self.bscore = nn.Sequential(nn.Conv2d(in_ch + 2 * width, width, 1), nn.ReLU(), nn.Conv2d(width, 1, 1))
+            self.n_actions += (self.grid_shape[0] // 2) * (self.grid_shape[1] // 2)
+        self.out_dim = self.n_actions + 2 * width
         if residual:
             nn.init.zeros_(self.score[-1].weight)
             nn.init.zeros_(self.score[-1].bias)
+            if self.blocks:
+                nn.init.zeros_(self.bscore[-1].weight)
+                nn.init.zeros_(self.bscore[-1].bias)
 
     def forward(self, x):
         if self.pixels:
@@ -154,10 +178,21 @@ class GridEncoder(nn.Module):
         h = self.conv(x)
         g = torch.cat([h.mean((2, 3)), h.amax((2, 3))], 1)
         c = torch.relu(self.ctx(g))[:, :, None, None].expand(-1, -1, h.shape[2], h.shape[3])
-        logits = self.score(torch.cat([x, h, c], 1)).flatten(1)
+        z = torch.cat([x, h, c], 1)
+        logits = self.score(z).flatten(1)
         if self.residual:
             heur = torch.log(x[:, self.i_b] + 1e-4) - torch.log(x[:, self.i_c] + 1e-4)
             logits = logits + self.log_beta.exp() * heur.flatten(1)
+        if self.blocks:
+            bl = nn.functional.avg_pool2d(self.bscore(z), 2).flatten(1)
+            if self.residual:
+                b = x[:, self.i_b] * (1 - x[:, self.i_v])  # belief of unvisited cells
+                log_free = nn.functional.avg_pool2d(torch.log1p(-b.clamp(max=1 - 1e-6))[:, None], 2) * 4
+                mass = 1 - log_free.exp()
+                s = nn.functional.avg_pool2d(x[:, self.i_s][:, None], 2)
+                bh = self.log_kappa + torch.log(mass + 1e-4) - torch.log(s + 1e-4)
+                bl = bl + self.log_beta.exp() * bh.flatten(1)
+            logits = torch.cat([logits, bl], 1)
         return torch.cat([logits, g], 1)
 
 
@@ -173,15 +208,17 @@ class _Slice(nn.Module):
 class GridNet(nn.Module):
     """Encoder -> cell logits (policy) and a value head on the context; used by REINFORCE."""
 
-    def __init__(self, in_ch: int, channels=None, residual: bool = False, beta0: float = 5.0, grid_shape=(ROWS, COLS)):
+    def __init__(self, in_ch: int, channels=None, residual: bool = False, beta0: float = 5.0, grid_shape=(ROWS, COLS),
+                 kappa0: float = 1.0):
         super().__init__()
-        self.enc = GridEncoder(in_ch, channels=channels, residual=residual, beta0=beta0, grid_shape=grid_shape)
-        n = self.enc.n_cells
+        self.enc = GridEncoder(in_ch, channels=channels, residual=residual, beta0=beta0, grid_shape=grid_shape,
+                               kappa0=kappa0)
+        n = self.enc.n_actions
         self.v = nn.Sequential(_Slice(n), nn.Linear(self.enc.out_dim - n, 64), nn.ReLU(), nn.Linear(64, 1))
 
     def forward(self, x, mask=None):
         f = self.enc(x)
-        logits = f[:, : self.enc.n_cells]
+        logits = f[:, : self.enc.n_actions]
         if mask is not None:
             logits = logits.masked_fill(~mask, -1e9)
         return logits, self.v(f).squeeze(1)
@@ -192,9 +229,9 @@ def sb3_policy_kwargs(cfg: "RLConfig") -> dict:
     from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 
     class GridExtractor(BaseFeaturesExtractor):
-        def __init__(self, observation_space, channels=None, residual=False, beta0=5.0):
+        def __init__(self, observation_space, channels=None, residual=False, beta0=5.0, kappa0=1.0):
             enc = GridEncoder(observation_space.shape[0], channels=channels, residual=residual, beta0=beta0,
-                              grid_shape=observation_space.shape[1:])
+                              grid_shape=observation_space.shape[1:], kappa0=kappa0)
             super().__init__(observation_space, enc.out_dim)
             self.enc = enc
 
@@ -203,7 +240,8 @@ def sb3_policy_kwargs(cfg: "RLConfig") -> dict:
 
     # ortho_init off: PyTorch default init as in GridNet (and it would overwrite the zero-init of the residual head)
     return {"features_extractor_class": GridExtractor, "net_arch": [], "share_features_extractor": True, "ortho_init": False,
-            "features_extractor_kwargs": {"channels": tuple(cfg.channels), "residual": cfg.residual, "beta0": cfg.beta0}}
+            "features_extractor_kwargs": {"channels": tuple(cfg.channels), "residual": cfg.residual, "beta0": cfg.beta0,
+                                          "kappa0": getattr(cfg, "kappa0", 1.0)}}
 
 
 def sb3_policy_class():
@@ -212,7 +250,7 @@ def sb3_policy_class():
     class GridPolicy(MaskableActorCriticPolicy):
         def _build(self, lr_schedule):
             super()._build(lr_schedule)
-            n = self.features_extractor.enc.n_cells
+            n = self.features_extractor.enc.n_actions
             fd = self.features_extractor.features_dim
             self.action_net = _Slice(0, n)
             self.value_net = nn.Sequential(_Slice(n), nn.Linear(fd - n, 64), nn.ReLU(), nn.Linear(64, 1))
@@ -239,7 +277,7 @@ def make_env(data: EpisodeData, idx, cfg: RLConfig, belief: BeliefModel, battery
                      augment=cfg.augment if augment is None else augment,
                      battery_choices=None if battery is not None else batteries, budget_scale=max(batteries),
                      seed=seed, tau=getattr(cfg, "tau", None), move_rate=getattr(cfg, "move_rate", 0.0),
-                     found_aware=getattr(cfg, "found_aware", False))
+                     found_aware=getattr(cfg, "found_aware", False), scan_cost=getattr(cfg, "scan_cost", None))
 
 
 def episode_indices(data: EpisodeData, folds, include_empty=False) -> np.ndarray:
@@ -302,7 +340,7 @@ def train_reinforce(data, train_idx, cfg: RLConfig, belief, on_eval=None, log=pr
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     envs = [make_env(data, train_idx, cfg, belief, seed=cfg.seed * 1000 + k) for k in range(cfg.n_envs)]
-    net = GridNet(len(cfg.channels), cfg.channels, cfg.residual, cfg.beta0, data.prior_logit.shape[1:])
+    net = GridNet(len(cfg.channels), cfg.channels, cfg.residual, cfg.beta0, data.prior_logit.shape[1:], cfg.kappa0)
     cfg.extra["grid_shape"] = list(data.prior_logit.shape[1:])
     opt = torch.optim.Adam(net.parameters(), lr=cfg.lr)
     steps, next_eval, history = 0, cfg.eval_every, []
@@ -474,7 +512,7 @@ def load_policy(run_dir: Path, data_channels=None):
 
         return SB3Policy(MaskablePPO.load(run_dir / "model.zip", device="cpu")), cfg
     net = GridNet(len(cfg["channels"]), cfg["channels"], cfg.get("residual", False), cfg.get("beta0", 5.0),
-                  cfg.get("extra", {}).get("grid_shape", (ROWS, COLS)))
+                  cfg.get("extra", {}).get("grid_shape", (ROWS, COLS)), cfg.get("kappa0", 1.0))
     net.load_state_dict(torch.load(run_dir / "model.pt", map_location="cpu"))
     return TorchPolicy(net), cfg
 

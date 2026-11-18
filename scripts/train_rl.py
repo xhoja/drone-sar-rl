@@ -24,6 +24,8 @@ skipped, so an interrupted grid resumes. CPU only; one core per run.
     python scripts/train_rl.py --tag b_ppo_fa --algo ppo --move-rate 0.05 --found-aware
     python scripts/train_rl.py --tag b_ppo_ft --algo ppo --move-rate 0.05 --found-aware \
         --init-from 'results/planners/distill/fold{fold}_seed{seed}/model.pt'
+    # altitude action (notebook 06d): block scans at hover cost 2, block logits start as ScanGreedy(kappa0)
+    python scripts/train_rl.py --tag c_ppo_s2 --algo ppo --scan-cost 2 --kappa0 1 --episodes data/processed/episodes_ov2.npz
 """
 
 from __future__ import annotations
@@ -51,13 +53,15 @@ def _job(spec):
     data = EpisodeData.load(spec["episodes"])
     if spec.get("pixels"):
         data.attach_pixels(spec["pixels"])
+    if spec.get("blocks"):
+        data.attach_blocks(spec["blocks"])
     lines = []
     s = run(data, cfg, spec["fold"], Path(spec["out"]), log=lambda m: lines.append(m))
     return spec["out"], s, lines
 
 
 def main() -> None:
-    from sar.rl import NO_BELIEF, RL_CHANNELS, WITH_PIXELS, WITH_UNC, RLConfig
+    from sar.rl import NO_BELIEF, RL_CHANNELS, WITH_PIXELS, WITH_SCANS, WITH_UNC, RLConfig
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
@@ -83,6 +87,10 @@ def main() -> None:
     ap.add_argument("--found-aware", action="store_true", help="06c: a cell where the detector fired returns to the base rate")
     ap.add_argument("--init-from", default=None,
                     help="06c: GridNet state dict to initialise the PPO encoder; {fold} and {seed} are filled in")
+    ap.add_argument("--scan-cost", type=float, default=None, help="06d: altitude action, hover cost of a 2x2 block scan")
+    ap.add_argument("--kappa0", type=float, default=None, help="06d: start weight of the scan rule in the block logits")
+    ap.add_argument("--blocks", type=Path, default=REPO / "results" / "block_detector" / "blk_r18" / "oof.npz",
+                    help="06d: block-detector out-of-fold scores (notebook 03c)")
     ap.add_argument("--eval-every", type=int, default=None)
     ap.add_argument("--jobs", type=int, default=max(1, min(8, (mp.cpu_count() or 2) - 1)))
     ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes.npz")
@@ -92,15 +100,21 @@ def main() -> None:
         ap.error("--pixels and --no-belief are separate ablations")
     if args.uncertainty and (args.pixels or args.no_belief):
         ap.error("--uncertainty is a separate ablation from --pixels / --no-belief")
+    if args.scan_cost is not None and (args.pixels or args.no_belief or args.uncertainty or args.move_rate or args.tau):
+        ap.error("--scan-cost runs in the static base world with the standard channels")
+    if args.scan_cost is not None and not args.blocks.exists():
+        ap.error(f"{args.blocks} not found (notebook 03c)")
     if args.pixels and not args.pixels.exists():
         ap.error(f"{args.pixels} not found: run scripts/build_overviews.py --size 128 96 on Colab first")
 
     cfg = RLConfig(algo=args.algo, detector=args.detector, include_empty=args.include_empty,
-                   channels=NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else WITH_UNC if args.uncertainty else RL_CHANNELS, residual=not args.no_residual,
+                   channels=(NO_BELIEF if args.no_belief else WITH_PIXELS if args.pixels else WITH_UNC if args.uncertainty
+                             else WITH_SCANS if args.scan_cost is not None else RL_CHANNELS), residual=not args.no_residual,
                    found_aware=args.found_aware)
     for k, v in {"steps": args.steps, "lr": args.lr, "ent_coef": args.ent, "n_steps": args.n_steps,
                  "episodes_per_update": args.episodes_per_update, "eval_every": args.eval_every,
                  "beta0": args.beta0, "tau": args.tau, "move_rate": args.move_rate,
+                 "scan_cost": args.scan_cost, "kappa0": args.kappa0,
                  "levels": tuple(args.levels) if args.levels else None}.items():
         if v is not None:
             setattr(cfg, k, v)
@@ -118,7 +132,8 @@ def main() -> None:
                 if not Path(c["init_from"]).exists():
                     ap.error(f"{c['init_from']} not found (run scripts/distill.py first)")
             specs.append({"cfg": c, "fold": f, "out": str(out), "episodes": str(args.episodes),
-                          "pixels": str(args.pixels) if args.pixels else None})
+                          "pixels": str(args.pixels) if args.pixels else None,
+                          "blocks": str(args.blocks) if args.scan_cost is not None else None})
     print(f"[{args.tag}] {len(specs)} runs to do, {args.jobs} in parallel | {asdict(cfg)}")
     t0 = time.time()
     if specs:

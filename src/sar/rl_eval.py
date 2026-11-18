@@ -18,7 +18,8 @@ from sar.env import COLS, ROWS, lawnmower_battery
 
 KEY = ["image_id", "level"]
 COLS_EP = ["image_id", "fold", "level", "n_people", "found", "share_found", "visits", "battery_used", "false_alarms",
-           "first_find_battery", "survival", "revisits", "moves"]  # last three: harder worlds (06b) only
+           "first_find_battery", "survival", "revisits", "moves",  # survival, revisits, moves: harder worlds (06b) only
+           "scans", "scan_battery"]  # altitude action (06d) only
 
 
 def load_runs(root: Path, tag: str) -> pd.DataFrame:
