@@ -58,18 +58,32 @@ LOCKBOX_FOLD = 5
 
 
 def overview_scores(images, ov_ckpt: Path, tags, device):
-    """Mean logit of all len(tags) x K fold models, and the per-fold sd over seeds averaged over folds."""
-    zs = np.zeros((len(tags), K, len(images), ROWS, COLS), np.float32)
+    """Mean logit of the available len(tags) x K fold models, and the per-fold sd over seeds averaged over folds.
+
+    A missing checkpoint (e.g. lost to a full Drive) is skipped and reported: the test logit is then the
+    mean over the models that exist, and the spread uses the seeds available per fold (>= 2 needed).
+    """
+    zs = np.full((len(tags), K, len(images), ROWS, COLS), np.nan, np.float32)
+    missing = []
     for s, tag in enumerate(tags):
         for k in range(K):
-            ck = torch.load(ov_ckpt / tag / f"fold{k}.pt", map_location=device)
+            f = ov_ckpt / tag / f"fold{k}.pt"
+            if not f.exists():
+                missing.append(f"{tag}/fold{k}.pt")
+                continue
+            ck = torch.load(f, map_location=device)
             cfg = ck["config"]
             model = OverviewFCN((ROWS, COLS), pretrained=False, dropout=cfg["dropout"], arch=cfg.get("arch", "resnet18")).to(device)
             model.load_state_dict(ck["state_dict"])
             zs[s, k] = ov_predict(model, images, device, tuple(cfg["input_size"]), tta=True)
             del model
-    print(f"  overview: mean of {zs.shape[0] * K} fold models ({', '.join(tags)}), 4-flip TTA")
-    return zs.mean((0, 1)), zs.std(0, ddof=1).mean(0)
+    have = ~np.isnan(zs[:, :, 0, 0, 0])
+    if not have.any(axis=0).all():
+        raise FileNotFoundError(f"no overview model at all for folds {np.flatnonzero(~have.any(axis=0)).tolist()}: {missing}")
+    print(f"  overview: mean of {int(have.sum())} of {zs.shape[0] * K} fold models ({', '.join(tags)}), 4-flip TTA"
+          + (f"; MISSING {missing}" if missing else ""))
+    sd = np.nanmean(np.stack([np.nanstd(zs[:, k], axis=0, ddof=1) for k in range(K) if have[:, k].sum() >= 2]), axis=0)
+    return np.nanmean(zs, axis=(0, 1)), sd, missing
 
 
 def cell_crops(root: Path, ids) -> list[str]:
@@ -193,7 +207,7 @@ def main() -> None:
     dz = np.load(REPO / "results" / "detector" / det_tag / "oof.npz", allow_pickle=True)
     a_det, b_det = fit_platt(dz["logits"], dz["overlap25"])
 
-    prior_raw, prior_sd_raw = overview_scores(images, args.ov_ckpt, ov_tags, device)
+    prior_raw, prior_sd_raw, ov_missing = overview_scores(images, args.ov_ckpt, ov_tags, device)
     cells = cell_crops(args.root, ids)
     det_raw, det_thr, fold_thr = detector_scores(cells, ids, args.det_ckpt, det_tag, device, args.workers)
     blk_raw = blk_cal = None
@@ -219,7 +233,8 @@ def main() -> None:
             "n_photos": int(len(ids)), "n_people": int(npeople.sum()), "clean_ids": sorted(str(i) for i in ids if i in clean),
             "platt_overview": [float(a_ov), float(b_ov)], "platt_detector": [float(a_det), float(b_det)],
             "detector_threshold": float(det_thr),
-            "prior_std": "Platt slope x (sd over seeds within each fold model, mean over 5 folds)"}
+            "prior_std": "Platt slope x (sd over seeds within each fold model, mean over 5 folds)",
+            "overview_missing_checkpoints": ov_missing}
     d = EpisodeData(ids, np.full(len(ids), LOCKBOX_FOLD), prior.astype(np.float32), det_raw.astype(np.float32),
                     det_cal.astype(np.float32), np.full(len(ids), det_thr, np.float32), pc, npeople, meta,
                     prior_std=(abs(a_ov) * prior_sd_raw).astype(np.float32))
