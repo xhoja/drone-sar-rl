@@ -238,14 +238,14 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] Overview prior v2 (`02b`); `05` and `06` rerun on it, pixel ablation, findings (12 Nov)
 - [x] `07` built and smoke-tested (not run)
 - [x] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (both run + findings 13 Nov)
-- [ ] E: uncertainty channel: `06e_uncertainty` built 12 Nov, run pending (about 45 min local)
-- [ ] A: `06b` harder worlds: built + smoke-tested 13 Nov (τ = 25, move rate 0.05, mosaics 6 groupings, PPO config of 06 unchanged); run pending (local, about 4.5 h)
+- [x] E: uncertainty channel: `06e_uncertainty` run 17 Nov (clean negative)
+- [x] A: `06b` harder worlds: run 17 Nov (A1/A2 tie; A3 PPO win traced to a belief flaw, fixed in 06c)
 
 ### Week of 16–22 Nov
-- [ ] A: finish `06b`
+- [x] A: finish `06b`
 - [x] B: `06c` planners + distillation: run locally 17 Nov (~4 h); learning beats corrected greedy in A3, planners tie
-- [ ] C: `06d` altitude environment + agent (needs `03c` OOF) — built + harness-tested 18 Nov (`SearchEnv(scan_cost=...)`, scan-greedy / scan-first rules, 60-action residual PPO; scan costs {0.5, 1, 2} pre-registered); run ≈ 3–3.5 h local
-- [ ] D: `08` analysis (needs SAM masks)
+- [x] C: `06d` altitude environment + agent: run 18 Nov (~2.7 h local); clean negative: scans never beat greedy at s ∈ {0.5, 1, 2}; PPO-scan beats its base rule but not greedy
+- [x] D: `08` analysis (run + findings 13 Nov)
 
 ### Week of 23–29 Nov: lockbox test
 - [ ] Extend `07` / `score_test.py` to the v3 agents (uncertainty, block detector), freeze, run once
