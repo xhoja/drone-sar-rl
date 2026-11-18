@@ -12,15 +12,23 @@ Nothing is trained or tuned here. Every model was chosen on the training pool on
 - cell detector: results/detector/choice.json (ResNet-18). Its 5 fold models score every test cell
   with TTA; the test logit is their mean and the threshold is the mean of the 5 fold thresholds
   (5% FPR on each inner fold). Platt scaling: fitted on the pool's out-of-fold logits.
+- block detector (v3 extension C, notebook 03c; skipped without --blk-ckpt): ResNet-18 on 2x2-cell
+  blocks at half resolution. A test block image is built exactly as in scripts/build_blocks.py: the
+  four 256 px cell crops (JPEG 92) stitched to 512x512, resized to 256x256, JPEG 92. Its 5 fold models
+  score every block with TTA; the test logit is their mean; Platt scaling fitted on the pool's
+  out-of-fold block logits.
 - people: the test VOC boxes -> cells holding >= 25% of each box (same rule as training).
 
 Outputs
     data/processed/test_episodes_ov2.npz   EpisodeData of the 101 test photos, fold = 5
     results/test/test_models.json          overview and detector metrics on the test photos (all / clean)
+    data/processed/test_blocks.npz         block-detector logits of the test photos (ids, fold, logits,
+                                           logits_calibrated; same layout as results/block_detector/*/oof.npz)
 
     python scripts/score_test.py --root /content/data/raw \\
         --ov-ckpt /content/drive/MyDrive/drone-sar-rl/checkpoints/overview_v2 \\
-        --det-ckpt /content/drive/MyDrive/drone-sar-rl/checkpoints/detector
+        --det-ckpt /content/drive/MyDrive/drone-sar-rl/checkpoints/detector \\
+        --blk-ckpt /content/drive/MyDrive/drone-sar-rl/checkpoints/block_detector
 """
 
 from __future__ import annotations
@@ -64,27 +72,62 @@ def overview_scores(images, ov_ckpt: Path, tags, device):
     return zs.mean((0, 1)), zs.std(0, ddof=1).mean(0)
 
 
-def detector_scores(root: Path, ids, det_ckpt: Path, tag: str, device, workers=2):
+def cell_crops(root: Path, ids) -> list[str]:
+    """Every test cell as a 256 px JPEG, same crop + JPEG settings as scripts/build_patches.py (row-major per photo)."""
     tmp = Path(tempfile.mkdtemp(prefix="test_cells_"))
     paths = []
-    for i in ids:  # same crop + JPEG settings as scripts/build_patches.py
+    for i in ids:
         for k, cell in enumerate(crop_cells(image_path(root, i), 256)):
             r, c = divmod(k, COLS)
             p = tmp / f"{i}_r{r}c{c}.jpg"
             Image.fromarray(cell).save(p, quality=92)
             paths.append(str(p))
-    metrics = json.loads((REPO / "results" / "detector" / tag / "metrics.json").read_text())
-    thr = {f["outer"]: f["threshold"] for f in metrics["folds"]}
+    return paths
+
+
+def block_crops(cell_paths: list[str], n_photos: int, size: int = 256) -> list[str]:
+    """Every test block as in scripts/build_blocks.py: 4 cell JPEGs stitched to 512x512, resized, JPEG 92."""
+    tmp = Path(tempfile.mkdtemp(prefix="test_blocks_"))
+    cp = np.array(cell_paths).reshape(n_photos, ROWS, COLS)
+    out = []
+    for n in range(n_photos):
+        for br in range(ROWS // 2):
+            for bc in range(COLS // 2):
+                t = [np.asarray(Image.open(cp[n, 2 * br + i, 2 * bc + j]).convert("RGB")) for i in (0, 1) for j in (0, 1)]
+                big = np.concatenate([np.concatenate(t[:2], 1), np.concatenate(t[2:], 1)], 0)
+                p = tmp / f"{n}_b{br}{bc}.jpg"
+                Image.fromarray(big).resize((size, size), Image.Resampling.BILINEAR).save(p, quality=92)
+                out.append(str(p))
+    return out
+
+
+def fold_model_scores(paths, ckpt: Path, tag: str, metrics: dict, device, workers=2):
+    """Mean logit of the K fold models of a detector run (cell or block detector) over image paths."""
     z = np.zeros(len(paths), np.float32)
     for k in range(K):
-        ck = torch.load(det_ckpt / tag / f"fold{k}.pt", map_location=device)
+        ck = torch.load(ckpt / tag / f"fold{k}.pt", map_location=device)
         cfg = DetectorConfig(**{f: v for f, v in ck.get("config", {}).items() if f in DetectorConfig.__dataclass_fields__})
         model = make_model(cfg, pretrained=False).to(device)
         model.load_state_dict(ck["state_dict"])
         z += det_predict(model, paths, device, cfg.input_size, workers=workers, tta=metrics.get("tta", True))
         del model
+    return z / K
+
+
+def detector_scores(paths, ids, det_ckpt: Path, tag: str, device, workers=2):
+    metrics = json.loads((REPO / "results" / "detector" / tag / "metrics.json").read_text())
+    thr = {f["outer"]: f["threshold"] for f in metrics["folds"]}
+    z = fold_model_scores(paths, det_ckpt, tag, metrics, device, workers)
     print(f"  detector {tag}: mean of {K} fold models, TTA {metrics.get('tta', True)}, {len(paths)} cells")
-    return (z / K).reshape(len(ids), ROWS, COLS), float(np.mean(list(thr.values()))), thr
+    return z.reshape(len(ids), ROWS, COLS), float(np.mean(list(thr.values()))), thr
+
+
+def block_metrics(z, labels, mask):
+    """Block AP / ROC-AUC over test blocks (positive = a cell of the block holds >= 25% of a person)."""
+    yb = (labels[mask] > 0).reshape(-1, ROWS // 2, 2, COLS // 2, 2).any(axis=(2, 4)).ravel()
+    s = z[mask].ravel()
+    return {"ap": float(average_precision_score(yb, s)), "roc_auc": float(roc_auc_score(yb, s)),
+            "positive_blocks": float(yb.mean())}
 
 
 def model_metrics(prior, det, thr, labels, mask):
@@ -107,6 +150,9 @@ def main() -> None:
     ap.add_argument("--root", type=Path, required=True)
     ap.add_argument("--ov-ckpt", type=Path, required=True, help="checkpoints/overview_v2 (one folder per tag)")
     ap.add_argument("--det-ckpt", type=Path, required=True, help="checkpoints/detector (one folder per tag)")
+    ap.add_argument("--blk-ckpt", type=Path, default=None, help="checkpoints/block_detector (03c); omit to skip blocks")
+    ap.add_argument("--blk-tag", default="blk_r18")
+    ap.add_argument("--blocks-out", type=Path, default=REPO / "data" / "processed" / "test_blocks.npz")
     ap.add_argument("--ov-tags", nargs="+", default=None, help="default: the 3 seeds of choice_v2.json")
     ap.add_argument("--det-tag", default=None, help="default: results/detector/choice.json")
     ap.add_argument("--overviews", type=Path, default=REPO / "data" / "processed" / "overviews_128x96.npz")
@@ -148,7 +194,20 @@ def main() -> None:
     a_det, b_det = fit_platt(dz["logits"], dz["overlap25"])
 
     prior_raw, prior_sd_raw = overview_scores(images, args.ov_ckpt, ov_tags, device)
-    det_raw, det_thr, fold_thr = detector_scores(args.root, ids, args.det_ckpt, det_tag, device, args.workers)
+    cells = cell_crops(args.root, ids)
+    det_raw, det_thr, fold_thr = detector_scores(cells, ids, args.det_ckpt, det_tag, device, args.workers)
+    blk_raw = blk_cal = None
+    if args.blk_ckpt is not None:
+        bdir = REPO / "results" / "block_detector" / args.blk_tag
+        bo = np.load(bdir / "oof.npz", allow_pickle=True)
+        a_blk, b_blk = fit_platt(bo["logits"], bo["overlap25"])
+        bpaths = block_crops(cells, len(ids))
+        blk_raw = fold_model_scores(bpaths, args.blk_ckpt, args.blk_tag, json.loads((bdir / "metrics.json").read_text()),
+                                    device, args.workers).reshape(len(ids), ROWS // 2, COLS // 2)
+        blk_cal = a_blk * blk_raw + b_blk
+        np.savez_compressed(args.blocks_out, ids=ids, fold=np.full(len(ids), LOCKBOX_FOLD), logits=blk_raw.astype(np.float32),
+                            logits_calibrated=blk_cal.astype(np.float32), platt=np.array([a_blk, b_blk]))
+        print(f"  block detector {args.blk_tag}: mean of {K} fold models, {len(bpaths)} blocks -> {args.blocks_out.name}")
     prior = a_ov * prior_raw + b_ov
     det_cal = a_det * det_raw + b_det
 
@@ -173,6 +232,9 @@ def main() -> None:
            "fold_thresholds": fold_thr, "minutes": (time.time() - t0) / 60,
            "all": model_metrics(prior, det_raw, det_thr, labels, np.ones(len(ids), bool)),
            "clean": model_metrics(prior, det_raw, det_thr, labels, is_clean)}
+    if blk_raw is not None:
+        res["all"]["block_detector"] = block_metrics(blk_raw, labels, np.ones(len(ids), bool))
+        res["clean"]["block_detector"] = block_metrics(blk_raw, labels, is_clean)
     args.metrics_out.parent.mkdir(parents=True, exist_ok=True)
     args.metrics_out.write_text(json.dumps(res, indent=1, default=float) + "\n")
     for part in ("clean", "all"):
