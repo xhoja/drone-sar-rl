@@ -94,3 +94,6 @@ results/rl*/**/model.pt
 # notebook 06c: planner episode tables committed, distilled models not
 results/planners/**/model.pt
 !results/planners/**/*.csv.gz
+
+# animated searches: regenerate with scripts/make_gifs.py (~5 s each, 3-4 MB)
+figures/gifs/*.gif
