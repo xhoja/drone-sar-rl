@@ -122,7 +122,7 @@
     const fd = new FormData(); fd.append("file", file);
     loading(true);
     try {
-      const r = await api(`/api/analyze?level=${seg("aLevel").get()}`, { method: "POST", body: fd });
+      const r = await api(`/api/analyze?level=${seg("aLevel").get()}&full=${$("#aFull").checked}`, { method: "POST", body: fd });
       upload = r;
       scene.opts.showAnswer = false;
       scene.setPhoto(`/api/photo/${r.photo}/image`, r.grid.rows, r.grid.cols);
@@ -131,7 +131,7 @@
       bindScene(r.panels, 0, r.battery0, `Your photo · ${r.fires.length} detector hits of 48 cells · battery ${r.level}`, { detections: true });
       scene.setPanels(r.panels, r.grid);
       $("#aLayers").classList.remove("hidden");
-      $("#aInfo").innerHTML = `Overview: ${r.n_models.overview} models in ${r.seconds.overview}s · detector: ${r.n_models.detector} models × 48 cells in ${r.seconds.detector}s.<br>` +
+      $("#aInfo").innerHTML = `${r.full ? "Full ensemble" : "Quick mode"}: overview ${r.n_models.overview} model${r.n_models.overview > 1 ? "s" : ""} in ${r.seconds.overview}s · detector ${r.n_models.detector} model${r.n_models.detector > 1 ? "s" : ""} × 48 cells in ${r.seconds.detector}s${r.tta ? " · flip averaging" : ""}.<br>` +
         `Columns start as the overview prior; orange tiles are cells where the detector fires. The agents fly to the tallest columns first.`;
       setTimeout(() => scene.play(), 900);
     } catch (e) { toast(e.message, 5000); } finally { loading(false); }

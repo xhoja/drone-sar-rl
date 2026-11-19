@@ -51,6 +51,7 @@
         <div><span class="lbl">Battery</span>
           <div class="seg mt-1" id="aLevel"><button data-v="16">16</button><button data-v="24" class="on">24</button><button data-v="32">32</button></div>
         </div>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="aFull" class="mt-1"><span>Full ensemble <span class="hint block">7 overview + 5 detector models with flip averaging, exactly as on the test set (~20 s). Off: 5 + 5 models without flips, ~4× faster.</span></span></label>
         <button id="aGo" class="btn w-full" disabled>Analyse</button>
         <div id="aLayers" class="hidden space-y-2 text-sm">
           <label class="flex items-center gap-2"><input type="checkbox" id="aDet" checked> detector hits (orange)</label>

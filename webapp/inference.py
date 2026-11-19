@@ -47,7 +47,6 @@ def _load():
     from sar.env import ROWS, COLS
     from sar.overview import OverviewFCN
 
-    torch.set_num_threads(max(1, torch.get_num_threads()))
     ov_files, det_files = _files()
     ov = []
     for f in ov_files:
@@ -75,8 +74,15 @@ def _test_meta(D) -> dict:
             "tta_det": json.loads((D.repo / "results" / "detector" / "r18_centre" / "metrics.json").read_text()).get("tta", True)}
 
 
-def score_photo(jpg_path: Path, D) -> dict:
-    """Raw and calibrated logits for one full photo (the same numbers score_test.py would write)."""
+def score_photo(jpg_path: Path, D, full: bool = True) -> dict:
+    """Raw and calibrated logits for one full photo.
+
+    full=True : the test pipeline (all overview + detector fold models, TTA): the numbers score_test.py writes.
+    full=False: quick mode, the 5 seed-0 overview models and the 5 detector folds without flip averaging
+                (about 4x faster; on 40 test photos its prior correlates 0.98 with the full one, within-image
+                AUC 0.975 vs. 0.980).
+    """
+    import torch
     from PIL import Image
 
     from sar.data import crop_cells, make_overview
@@ -85,9 +91,11 @@ def score_photo(jpg_path: Path, D) -> dict:
     from sar.overview import predict_logits as ov_predict
 
     M, meta = _load(), _test_meta(D)
+    ovm, detm = (M["ov"], M["det"]) if full else ([m for f, m in zip(_files()[0], M["ov"]) if f.parent.name == "ov25_cnx"], M["det"])
+    tta_ov, tta_det = (True, meta["tta_det"]) if full else (False, False)
     t0 = time.time()
     ov_img = make_overview(jpg_path, (COLS * 16, ROWS * 16))[None]  # 128 x 96, as overviews_128x96.npz
-    z_ov = np.mean([ov_predict(m, ov_img, "cpu", size, tta=True) for m, size in M["ov"]], axis=0)[0]
+    z_ov = np.mean([ov_predict(m, ov_img, torch.device("cpu"), size, tta=tta_ov) for m, size in ovm], axis=0)[0]
     t1 = time.time()
     tmp = Path(tempfile.mkdtemp(prefix="sar_upload_"))
     paths = []
@@ -95,17 +103,17 @@ def score_photo(jpg_path: Path, D) -> dict:
         p = tmp / f"cell{k:02d}.jpg"
         Image.fromarray(cell).save(p, quality=92)
         paths.append(str(p))
-    z_det = np.mean([det_predict(m, paths, "cpu", size, workers=0, tta=meta["tta_det"]) for m, size in M["det"]], axis=0)
+    z_det = np.mean([det_predict(m, paths, torch.device("cpu"), size, workers=0, tta=tta_det) for m, size in detm], axis=0)
     t2 = time.time()
     a, b = meta["platt_ov"]
     ad, bd = meta["platt_det"]
     return {"prior_logit": (a * z_ov + b).astype(np.float32), "det_logit": z_det.reshape(ROWS, COLS).astype(np.float32),
             "det_cal_logit": (ad * z_det + bd).reshape(ROWS, COLS).astype(np.float32), "thr": meta["thr"],
             "overview_rgb": ov_img[0], "seconds": {"overview": round(t1 - t0, 2), "detector": round(t2 - t1, 2)},
-            "n_models": {"overview": len(M["ov"]), "detector": len(M["det"])}}
+            "n_models": {"overview": len(ovm), "detector": len(detm)}, "tta": bool(tta_ov), "full": full}
 
 
-def analyze(raw: bytes, D, level: int) -> dict:
+def analyze(raw: bytes, D, level: int, full: bool = False) -> dict:
     from PIL import Image, ImageOps
 
     from sar.env import EpisodeData
@@ -127,7 +135,7 @@ def analyze(raw: bytes, D, level: int) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="sar_upload_")) / "photo.jpg"
     im.save(tmp, quality=95)
 
-    s = score_photo(tmp, D)
+    s = score_photo(tmp, D, full)
     R, C = s["prior_logit"].shape
     data = EpisodeData(np.array(["upload"]), np.array([5]), s["prior_logit"][None], s["det_logit"][None], s["det_cal_logit"][None],
                        np.array([s["thr"]], np.float32), np.zeros((1, 1, R, C), bool), np.array([0]), {"source": "upload"})
@@ -150,4 +158,5 @@ def analyze(raw: bytes, D, level: int) -> dict:
     sig = lambda z: 1 / (1 + np.exp(-z.astype(np.float64)))  # noqa: E731
     return {"jpeg": buf.getvalue(), "grid": grid_json(env), "battery0": float(env.battery0), "level": level,
             "prior": np.round(sig(s["prior_logit"]).ravel(), 4).tolist(), "detector": np.round(sig(s["det_cal_logit"]).ravel(), 4).tolist(),
-            "fires": np.flatnonzero(fires).tolist(), "panels": panels, "seconds": s["seconds"], "n_models": s["n_models"]}
+            "fires": np.flatnonzero(fires).tolist(), "panels": panels, "seconds": s["seconds"], "n_models": s["n_models"],
+            "tta": s["tta"], "full": s["full"]}

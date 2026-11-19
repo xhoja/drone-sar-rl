@@ -254,7 +254,7 @@ def _inference_ready() -> bool:
 
 
 @app.post("/api/analyze")
-async def analyze(file: UploadFile = File(...), level: int = 24):
+async def analyze(file: UploadFile = File(...), level: int = 24, full: bool = False):
     try:
         from webapp import inference
     except ImportError:
@@ -268,7 +268,7 @@ async def analyze(file: UploadFile = File(...), level: int = 24):
         raise HTTPException(413, "photo larger than 40 MB")
     _gc()
     try:
-        res = inference.analyze(raw, D, level)
+        res = inference.analyze(raw, D, level, full)
     except ValueError as e:
         raise HTTPException(400, str(e))
     pid = "upload_" + uuid.uuid4().hex[:12]
