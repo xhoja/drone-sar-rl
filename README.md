@@ -113,7 +113,7 @@ With a sharp prior, a small 6×8 grid, a short horizon, an additive reward and p
 | `06c` | B | Planner ladder on the moving-people world from `06b`: found-aware greedy, movement-aware rollout and MCTS, imitation (BC + DAgger) then PPO fine-tuning | done |
 | `06e` | E | Uncertainty channel: spread of the `02b` overview ensemble as an extra observation | done |
 | `08` | D | Findability: which people are hard to find, and why | done |
-| `09` | G | Demo: Gradio app and search animations | to build |
+| `09` | G | Demo: Gradio app and search animations | built, Colab run pending |
 
 **Harder worlds (`06b`, v3 extension A).** Same frozen perception and the same PPO settings as `06`; only the world changes. Score = share of people found (A2: survival-weighted share, a find at battery *b* is worth exp(−*b*/25)). Folds 1–4, PPO = mean of 3 seeds; "best rule" is picked on fold 0; paired tests with Holm over 36 comparisons:
 
@@ -206,7 +206,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`06e_uncertainty`](notebooks/06e_uncertainty.ipynb) | v3: overview-ensemble spread as a search signal: information test, greedy-UCB, PPO + spread plane: small calibration information, no ranking information; greedy-UCB picks κ = 0, PPO + spread ties PPO | executed (local) |
 | [`07_final_test`](notebooks/07_final_test.ipynb) | One-time evaluation on the locked test set (clean 26 + full 101 photos): frozen models carry over, PPO ties greedy and beats the lawnmower, A3 gain same direction but n.s., scans no gain | executed once (19 Nov) |
 | [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |
-| `09_demo` | Interactive Gradio demo and search animations | planned |
+| [`09_demo`](notebooks/09_demo.ipynb) | Search animations (GIFs + report strips) on test and pool photos, Gradio app (`demo/app.py`): watch three strategies side by side, or search a photo yourself | built; Colab run (sharp photos) pending |
 
 ## Evaluation protocol in one paragraph
 

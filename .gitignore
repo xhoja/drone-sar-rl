@@ -105,3 +105,10 @@ results/test/episodes_pool_and_test.npz
 results/test/blocks_pool_and_test.npz
 !results/test/*.csv.gz
 !results/test/**/*.csv.gz
+# notebook 09 (demo): the seed-0 agents the demo and the GIFs load, so a fresh Colab clone can run them (~12 MB)
+!results/rl_ov2/final_ppo/fold*_seed0/model.zip
+!results/rl_planners/b_ppo_ft/fold*_seed0/model.zip
+!results/rl_altitude/c_ppo_s*/fold*_seed0/model.zip
+!results/test/rl/final_ppo_all/fold5_seed0/model.zip
+!results/test/rl/a3_ppo_ft_all/fold5_seed0/model.zip
+!results/test/rl/c_ppo_s*_all/fold5_seed0/model.zip
