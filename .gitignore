@@ -103,3 +103,5 @@ results/test/**/model.zip
 results/test/**/model.pt
 results/test/episodes_pool_and_test.npz
 results/test/blocks_pool_and_test.npz
+!results/test/*.csv.gz
+!results/test/**/*.csv.gz
