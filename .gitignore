@@ -97,3 +97,9 @@ results/planners/**/model.pt
 
 # animated searches: regenerate with scripts/make_gifs.py (~5 s each, 3-4 MB)
 figures/gifs/*.gif
+# notebook 07: lockbox test (scores, tables, episodes committed; models and the pool+test working copies not)
+!data/processed/test_blocks.npz
+results/test/**/model.zip
+results/test/**/model.pt
+results/test/episodes_pool_and_test.npz
+results/test/blocks_pool_and_test.npz
