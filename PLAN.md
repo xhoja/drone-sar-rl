@@ -249,7 +249,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 
 ### Week of 23–29 Nov: lockbox test
 - [x] Extend `07` / `score_test.py` to the v3 agents (A3, altitude, block detector; uncertainty dropped after `06e`), freeze, run once (19 Nov; test prior = 7 of 15 fold models)
-- [ ] G: `09` Gradio demo + GIFs
+- [x] G: `09` Gradio demo + GIFs (19 Nov; GIFs on full photos via Colab, app in demo/app.py)
 
 ### Week of 30 Nov–6 Dec: report and slides
 - [ ] Report, 4–6 pages PDF: method, experiments, results, discussion, limitations
