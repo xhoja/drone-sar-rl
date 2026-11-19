@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Method &amp; Metrics · Drone SAR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.5"></script>
+  <script>tailwind.config = { theme: { extend: { colors: { ink: "#0b1020" }, fontFamily: { sans: ["Inter", "sans-serif"], mono: ["JetBrains Mono", "monospace"] } } } };</script>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <style>
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th { text-align: left; font-weight: 600; color: #94a3b8; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; padding: .5rem .6rem; border-bottom: 1px solid rgba(255,255,255,.12); }
+    td { padding: .5rem .6rem; border-bottom: 1px solid rgba(255,255,255,.06); font-variant-numeric: tabular-nums; }
+    td.n { text-align: right; font-family: "JetBrains Mono", monospace; font-size: .8rem; } th.n { text-align: right; }
+    tr.hl td { background: rgba(56,189,248,.07); }
+    .muted { color: #64748b; }
+    h2 { font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; }
+    .prose p { color: #94a3b8; line-height: 1.65; margin-top: .75rem; } .prose b { color: #e2e8f0; }
+  </style>
+</head>
+<body class="bg-ink text-slate-200 font-sans">
+  <nav class="flex items-center justify-between px-5 h-14 border-b border-white/10 bg-ink/90 backdrop-blur sticky top-0 z-30">
+    <a href="/" class="flex items-center gap-2 font-semibold tracking-tight"><span class="logo-dot"></span>SAR<span class="text-sky-400">·</span>RL <span class="text-slate-500 font-normal hidden sm:inline">Mission Control</span></a>
+    <div class="flex gap-5 text-sm text-slate-400"><a href="/" class="hover:text-white">Home</a><a href="/app" class="hover:text-white">App</a><a href="/about" class="text-white">Method &amp; metrics</a></div>
+  </nav>
+
+  <main class="max-w-5xl mx-auto px-6 py-12 space-y-14">
+    <section class="prose">
+      <p class="text-sky-400 font-mono text-xs tracking-[.2em] uppercase !mt-0">Method</p>
+      <h1 class="text-4xl font-extrabold tracking-tight mt-2">How the drone decides, and how well it works</h1>
+      <p>Each HERIDAL photo (4000×3000 px, wilderness search-and-rescue scenes) is split into a <b>6×8 grid</b>. The drone starts at home with a battery that lets a lawnmower sweep 16, 24 or 32 of the 48 cells. At each step it picks a cell, flies there and looks; a person is <b>found</b> when the drone looks at a cell holding at least 25 % of the person and the detector fires.</p>
+      <p>All model choices were made with <b>site-grouped 5-fold cross-validation</b>: whole survey sites go to one fold, so every validation number is on terrain the model never saw. The official test set turned out to be contaminated (<b>75 of 101</b> test photos have a near-identical twin in training), so a <b>clean test set of 26 photos</b> was set apart. The test photos were opened <b>once</b>, at the very end, with every model frozen.</p>
+    </section>
+
+    <section>
+      <h2>The pipeline</h2>
+      <div class="grid md:grid-cols-4 gap-3 mt-5 text-sm">
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">1 · OVERVIEW</div><div class="font-semibold mt-1">ConvNeXt-Tiny FCN</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">128×96 photo → a probability per cell. Ensemble of fold models, 4-flip test-time augmentation, Platt-calibrated.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">2 · BELIEF MAP</div><div class="font-semibold mt-1">Bayesian update</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Starts at the prior; every look updates the cell and its neighbours with the detector's calibrated likelihood.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">3 · CELL DETECTOR</div><div class="font-semibold mt-1">ResNet-18</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Full-resolution 256 px crop of the visited cell → person or not. Threshold fixed at 5 % false positives on training folds.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">4 · POLICY</div><div class="font-semibold mt-1">Residual MaskablePPO</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Reads 9 maps (prior, belief, visited, outcome, position, reach, cost, battery, budget) and starts as the greedy rule, then learns corrections.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Deep models: cross-validation vs. the locked test set</h2>
+      <p class="text-sm text-slate-400 mt-2 max-w-3xl">Cells with a person are rare (3 % in the pool, 6–10 % in the test photos), so <b class="text-slate-200">plain accuracy is misleading</b>: answering "no person" everywhere already scores 90–97 %. The detector is therefore judged by <b class="text-slate-200">AP</b> (precision-recall) and ROC-AUC; balanced accuracy is the fair version of accuracy. The overview model is judged by ranking within a photo, which is what the search uses.</p>
+      <div class="panel p-4 mt-5 overflow-x-auto"><table id="tModels"></table></div>
+      <div class="grid md:grid-cols-2 gap-4 mt-4"><div class="panel p-4" id="cAuc"></div><div class="panel p-4" id="cAp"></div></div>
+    </section>
+
+    <section>
+      <h2>Search: share of people found</h2>
+      <p class="text-sm text-slate-400 mt-2 max-w-3xl">Mean over photos with people; PPO is the mean of 3 training seeds. Paired Wilcoxon tests with Holm correction compare strategies on the same photos.</p>
+      <div class="panel p-4 mt-5 overflow-x-auto"><table id="tSearch"></table></div>
+      <div class="grid md:grid-cols-2 gap-4 mt-4"><div class="panel p-4" id="cCv"></div><div class="panel p-4" id="cTest"></div></div>
+    </section>
+
+    <section>
+      <h2>When people move</h2>
+      <p class="text-sm text-slate-400 mt-2 max-w-3xl">In a world where people take random-walk steps, the belief must spread over time and found or false-alarm cells must not attract the drone again. Here learning beats the best rule in cross-validation (Holm-significant on 817 photos); on the 101 test photos the gain points the same way but is too small to be significant after correction.</p>
+      <div class="panel p-4 mt-5 overflow-x-auto"><table id="tA3"></table></div>
+    </section>
+
+    <section class="grid md:grid-cols-2 gap-6">
+      <div class="panel p-6"><h3 class="font-semibold text-emerald-300">What helped</h3><ul class="mt-3 space-y-2 text-sm text-slate-400 list-disc pl-5">
+        <li>A sharper overview prior (ConvNeXt-Tiny ensemble): <b class="text-slate-200">+0.09 to +0.17</b> for every search strategy, the largest effect in the project.</li>
+        <li>ImageNet pretraining for the detector (a CNN from scratch barely learns from ~1,500 photos).</li>
+        <li>Found-aware belief when people move: <b class="text-slate-200">+0.09</b> for greedy.</li>
+        <li>PPO when people move: +0.01 to +0.03 over the corrected rule, at 0.2 ms per decision.</li></ul></div>
+      <div class="panel p-6"><h3 class="font-semibold text-rose-300">What did not</h3><ul class="mt-3 space-y-2 text-sm text-slate-400 list-disc pl-5">
+        <li>PPO in a static world: identical to greedy on 97–98 of 101 test photos.</li>
+        <li>Planning (rollout, MCTS up to 1,024 simulations): ties greedy at 50–200× the decision time.</li>
+        <li>Climbing to scan 2×2 blocks: the information is real, but the battery is worth more on low visits.</li>
+        <li>An uncertainty input (ensemble spread): effect ≤ 0.0004.</li></ul></div>
+    </section>
+
+    <section class="panel p-6">
+      <h3 class="font-semibold">Where people are lost</h3>
+      <p class="text-sm text-slate-400 mt-2 leading-relaxed">Of the people greedy search misses in cross-validation, <b class="text-slate-200">77 % are search misses</b> (the prior ranked their cell low, median rank 18 of 48 vs. 2 for found people) and 23 % detector misses. On the test photos the split is closer to even (16 search vs. 11 detector misses at battery 24). Hardest test sites: CAB and MED, where the prior is weakest.</p>
+      <h3 class="font-semibold mt-6">Limitations</h3>
+      <ul class="mt-2 space-y-1.5 text-sm text-slate-400 list-disc pl-5">
+        <li>Small test set (26 clean / 101 full photos): confidence intervals of ±0.03–0.08.</li>
+        <li>The test photos are easier for the prior than the training pool, so absolute test scores are optimistic; comparisons on the same photos are not affected.</li>
+        <li id="notePrior"></li>
+        <li>Simulated search on still photos: the grid, battery and detector outcomes are a model of a real flight, not a flight.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-500">HERIDAL (Božić-Štulić, Marušić, Gotovac, IJCV 127(9), 2019; CC BY 3.0) · numbers recomputed from committed results by <span class="font-mono">scripts/webapp_metrics.py</span></footer>
+
+  <script src="/static/js/charts.js"></script>
+  <script>
+  (async () => {
+    const M = (await (await fetch("/api/meta")).json()).metrics;
+    const f = (x) => (x == null ? "–" : x.toFixed(3));
+    const sets = [["cv", "CV (unseen sites)"], ["test_clean", "Test clean (26)"], ["test_full", "Test full (101)"]];
+    const rows = [
+      ["Overview prior", "ROC-AUC within photo", (s) => M.models.overview[s].within_image_roc_auc, true],
+      ["", "ROC-AUC pooled", (s) => M.models.overview[s].pooled_roc_auc],
+      ["", "share of people in top 8 of 48 cells", (s) => M.models.overview[s].people_in_top8_cells],
+      ["Cell detector", "ROC-AUC", (s) => M.models.detector[s].roc_auc, true],
+      ["", "AP (main metric)", (s) => M.models.detector[s].ap, true],
+      ["", "balanced accuracy", (s) => M.models.detector[s].balanced_accuracy],
+      ["", "accuracy", (s) => M.models.detector[s].accuracy],
+      ["", "accuracy of always saying 'no person'", (s) => M.models.detector[s].accuracy_all_negative],
+      ["", "recall / false-positive rate", (s) => `${f(M.models.detector[s].recall)} / ${f(M.models.detector[s].fpr)}`],
+      ["Block detector", "ROC-AUC", (s) => M.models.block_detector[s].roc_auc],
+      ["", "AP", (s) => M.models.block_detector[s].ap],
+      ["", "balanced accuracy", (s) => M.models.block_detector[s].balanced_accuracy],
+    ];
+    document.getElementById("tModels").innerHTML = `<tr><th>Model</th><th>Metric</th>${sets.map(([, l]) => `<th class="n">${l}</th>`).join("")}</tr>` +
+      rows.map(([m, k, g, hl]) => `<tr class="${hl ? "hl" : ""}"><td class="font-semibold">${m}</td><td class="${k.startsWith("accuracy of") ? "muted" : ""}">${k}</td>${sets.map(([s]) => { const v = g(s); return `<td class="n ${k.startsWith("accuracy of") ? "muted" : ""}">${typeof v === "number" ? f(v) : v}</td>`; }).join("")}</tr>`).join("");
+    const C3 = ["#64748b", "#38bdf8", "#d6336c"];
+    drawBars(document.getElementById("cAuc"), ["Overview (within)", "Cell detector", "Block detector"],
+      sets.map(([s, l], i) => ({ name: l, color: C3[i], values: [M.models.overview[s].within_image_roc_auc, M.models.detector[s].roc_auc, M.models.block_detector[s].roc_auc] })),
+      { title: "ROC-AUC: generalisation to the test set", min: 0.8, max: 1.0 });
+    drawBars(document.getElementById("cAp"), ["Cell detector", "Block detector"],
+      sets.map(([s, l], i) => ({ name: l, color: C3[i], values: [M.models.detector[s].ap, M.models.block_detector[s].ap] })),
+      { title: "Average precision (rare positives)", min: 0.5, max: 1.0 });
+
+    const S = M.search, L = S.levels;
+    const names = { lawnmower: "Lawnmower (practice)", greedy_distance: "Greedy, distance-aware", greedy_posterior: "Greedy, belief", rollout: "Rollout planner", ppo: "PPO agent", oracle: "Oracle (perfect search)" };
+    const cell = (v) => v.map((x) => x.toFixed(3)).join(" / ");
+    document.getElementById("tSearch").innerHTML = `<tr><th>Strategy</th><th class="n">CV, ${S.n_photos.cv} photos</th><th class="n">Test clean, ${S.n_photos.test_clean}</th><th class="n">Test full, ${S.n_photos.test_full}</th></tr>` +
+      Object.keys(names).map((k) => `<tr class="${k === "ppo" ? "hl" : ""}"><td class="${k === "ppo" ? "font-semibold" : ""}">${names[k]}</td><td class="n">${cell(S.cv[k])}</td><td class="n">${cell(S.test_clean[k])}</td><td class="n">${cell(S.test_full[k])}</td></tr>`).join("") +
+      `<tr><td colspan="4" class="muted text-xs">battery 16 / 24 / 32</td></tr>`;
+    const lines = (src) => [
+      { name: "Oracle", color: "#64748b", ys: src.oracle, dash: true }, { name: "Greedy (distance)", color: "#2a78d6", ys: src.greedy_distance },
+      { name: "PPO", color: "#d6336c", ys: src.ppo }, { name: "Lawnmower", color: "#eb6834", ys: src.lawnmower }];
+    drawLines(document.getElementById("cCv"), L, lines(S.cv), { title: "Cross-validation (817 photos)", xlabel: "battery" });
+    drawLines(document.getElementById("cTest"), L, lines(S.test_full), { title: "Locked test set (101 photos)", xlabel: "battery" });
+
+    const a3n = { greedy_posterior: "Greedy, found-aware belief", ppo_fa: "PPO-FA", "distilled+ppo": "Distilled MCTS + PPO" };
+    document.getElementById("tA3").innerHTML = `<tr><th>Strategy</th><th class="n">CV (folds 1–4)</th><th class="n">Test full (101)</th></tr>` +
+      Object.keys(a3n).map((k) => `<tr class="${k === "ppo_fa" ? "hl" : ""}"><td>${a3n[k]}</td><td class="n">${cell(M.a3_cv[k])}</td><td class="n">${cell(M.a3_test_full[k])}</td></tr>`).join("") +
+      `<tr><td colspan="3" class="muted text-xs">battery 16 / 24 / 32 · ${M.notes.a3_cv}</td></tr>`;
+    document.getElementById("notePrior").textContent = `Test prior = ${M.notes.test_prior}; in cross-validation the full ensemble added only 0.009 AUC over one seed.`;
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mission Control · Drone SAR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.5"></script>
+  <script>tailwind.config = { theme: { extend: { colors: { ink: "#0b1020" }, fontFamily: { sans: ["Inter", "sans-serif"], mono: ["JetBrains Mono", "monospace"] } } } };</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="h-full bg-ink text-slate-200 font-sans">
+  <nav class="flex items-center justify-between px-5 h-14 border-b border-white/10 bg-ink/90 backdrop-blur sticky top-0 z-30">
+    <a href="/" class="flex items-center gap-2 font-semibold tracking-tight"><span class="logo-dot"></span>SAR<span class="text-sky-400">·</span>RL <span class="text-slate-500 font-normal hidden sm:inline">Mission Control</span></a>
+    <div class="flex gap-5 text-sm text-slate-400"><a href="/" class="hover:text-white">Home</a><a href="/app" class="text-white">App</a><a href="/about" class="hover:text-white">Method &amp; metrics</a></div>
+  </nav>
+
+  <main class="grid lg:grid-cols-[300px_1fr_300px] gap-4 p-4 max-w-[1700px] mx-auto">
+    <!-- controls -->
+    <aside class="panel p-4 space-y-4 order-2 lg:order-1">
+      <div class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-white/5 text-xs font-medium" id="modeTabs">
+        <button data-mode="mission" class="tab tab-on">Test missions</button>
+        <button data-mode="analyze" class="tab">Your photo</button>
+        <button data-mode="play" class="tab">Play</button>
+      </div>
+
+      <section data-pane="mission" class="space-y-4">
+        <p class="hint">The 101 locked test photos. Three strategies fly the same photo with the same battery; every route is recorded by the real environment and the final agents of notebook 07.</p>
+        <label class="lbl">Photo
+          <div class="flex gap-2 mt-1"><select id="mPhoto" class="inp flex-1"></select><button id="mRandom" class="btn-ghost" title="random photo">⟳</button></div>
+        </label>
+        <div><span class="lbl">World</span>
+          <div class="seg mt-1" id="mWorld"><button data-v="base" class="on">Static</button><button data-v="a3">People move</button><button data-v="alt">Altitude</button></div>
+        </div>
+        <div><span class="lbl">Battery (cells a lawnmower covers)</span>
+          <div class="seg mt-1" id="mLevel"><button data-v="16">16</button><button data-v="24" class="on">24</button><button data-v="32">32</button></div>
+        </div>
+        <div id="mScanWrap" class="hidden"><span class="lbl">Scan hover cost</span>
+          <div class="seg mt-1" id="mScan"><button data-v="0.5" class="on">0.5</button><button data-v="1">1</button><button data-v="2">2</button></div>
+        </div>
+        <button id="mGo" class="btn w-full">Launch mission</button>
+        <p class="hint" id="mWorldNote"></p>
+      </section>
+
+      <section data-pane="analyze" class="space-y-4 hidden">
+        <p class="hint">Upload an aerial photo (ideally a drone photo from 40–60 m, people a few dozen pixels tall). The overview model ranks the 48 cells, the cell detector looks into each one, and the agents plan a flight. On a new photo nobody knows where people are, so you see <b>detections</b>, not scores.</p>
+        <label id="drop" class="drop"><input id="aFile" type="file" accept="image/*" class="hidden"><span id="dropTxt">Drop a photo or click to choose</span></label>
+        <div><span class="lbl">Battery</span>
+          <div class="seg mt-1" id="aLevel"><button data-v="16">16</button><button data-v="24" class="on">24</button><button data-v="32">32</button></div>
+        </div>
+        <button id="aGo" class="btn w-full" disabled>Analyse</button>
+        <div id="aLayers" class="hidden space-y-2 text-sm">
+          <label class="flex items-center gap-2"><input type="checkbox" id="aDet" checked> detector hits (orange)</label>
+        </div>
+        <p class="hint" id="aInfo"></p>
+      </section>
+
+      <section data-pane="play" class="space-y-4 hidden">
+        <p class="hint">You are the pilot. Click a cell to fly there and look. People stay hidden until you find them; flying costs battery and you must be able to get home. At the end, see how the best rule and the agent did on the same photo.</p>
+        <label class="lbl">Photo
+          <div class="flex gap-2 mt-1"><select id="pPhoto" class="inp flex-1"></select><button id="pRandom" class="btn-ghost">⟳</button></div>
+        </label>
+        <div><span class="lbl">World</span>
+          <div class="seg mt-1" id="pWorld"><button data-v="base" class="on">Static</button><button data-v="a3">People move</button></div>
+        </div>
+        <div><span class="lbl">Battery</span>
+          <div class="seg mt-1" id="pLevel"><button data-v="16">16</button><button data-v="24" class="on">24</button><button data-v="32">32</button></div>
+        </div>
+        <div class="flex gap-2"><button id="pGo" class="btn flex-1">New search</button><button id="pLand" class="btn-ghost" disabled>Land</button></div>
+      </section>
+    </aside>
+
+    <!-- 3D view -->
+    <section class="order-1 lg:order-2 space-y-3">
+      <div class="panel relative overflow-hidden" style="height: min(68vh, 720px)">
+        <div id="view" class="absolute inset-0"></div>
+        <div id="hud" class="absolute top-3 left-3 right-3 flex justify-between pointer-events-none">
+          <div class="chip" id="hudTitle">Choose a photo and launch a mission</div>
+          <div class="chip font-mono" id="hudStep">step 0</div>
+        </div>
+        <div id="toast" class="toast hidden"></div>
+        <div id="loading" class="absolute inset-0 grid place-items-center bg-ink/60 hidden"><div class="spinner"></div></div>
+        <div id="nogl" class="absolute inset-0 grid place-items-center hidden"><p class="hint">WebGL is not available in this browser.</p></div>
+      </div>
+      <div class="panel p-3 flex flex-wrap items-center gap-3">
+        <button id="bPlay" class="btn-icon" title="play / pause">▶</button>
+        <button id="bBack" class="btn-icon" title="step back">⏮</button>
+        <button id="bFwd" class="btn-icon" title="step forward">⏭</button>
+        <input id="timeline" type="range" min="0" max="0" step="0.01" value="0" class="flex-1 min-w-[140px] accent-sky-400">
+        <div class="seg seg-sm" id="speed"><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button><button data-v="4">4×</button></div>
+        <div class="seg seg-sm" id="cam"><button data-v="orbit" class="on">Orbit</button><button data-v="top">Top</button><button data-v="follow">Follow</button></div>
+        <label class="text-xs flex items-center gap-1"><input type="checkbox" id="answer" checked> show people</label>
+        <label class="text-xs flex items-center gap-1"><input type="checkbox" id="solo"> focused drone only</label>
+      </div>
+    </section>
+
+    <!-- strategies -->
+    <aside class="panel p-4 space-y-3 order-3">
+      <h3 class="text-sm font-semibold text-slate-300">Strategies <span class="text-slate-500 font-normal">(click to focus: belief columns and tiles follow it)</span></h3>
+      <div id="cards" class="space-y-2"><p class="hint">No mission yet.</p></div>
+      <div id="compare" class="hidden"></div>
+      <div class="pt-2 border-t border-white/10 text-xs text-slate-400 space-y-1.5">
+        <div class="flex items-center gap-2"><span class="sw" style="background:#ffd23f"></span>column height = belief that a person is in the cell</div>
+        <div class="flex items-center gap-2"><span class="sw" style="background:#2ee88a"></span>person found (beacon)</div>
+        <div class="flex items-center gap-2"><span class="sw" style="background:#ff4d4d"></span>detector fired, nobody there</div>
+        <div class="flex items-center gap-2"><span class="sw" style="background:#fff;opacity:.5"></span>looked, nothing seen</div>
+        <div class="flex items-center gap-2"><span class="sw ring"></span>person the drone has not found</div>
+        <div class="flex items-center gap-2"><span class="sw" style="background:#22d3ee"></span>block scan from altitude (probability)</div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/static/js/scene.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

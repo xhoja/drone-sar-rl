@@ -1,0 +1,153 @@
+"""Upload pipeline for the web app: an aerial photo -> overview prior, cell detector, planned searches.
+
+Exactly the pipeline that scored the test photos (scripts/score_test.py, notebook 07):
+  overview  : 128x96 overview (sar.data.make_overview) -> mean logit of the overview fold models, 4-flip TTA
+              -> Platt scaling fitted on the training pool (test episode meta "platt_overview")
+  detector  : 48 cells cropped from the full photo at 256 px, saved as JPEG 92 -> mean logit of the 5 fold
+              models with TTA; fires when logit >= the frozen threshold; Platt -> calibrated probability
+  search    : lawnmower, greedy-posterior and the final PPO agent of notebook 07 plan a flight over it
+              (static world). Nobody knows where the people are on a new photo, so the app reports the
+              cells where the detector fires along each route, not "people found".
+
+Weights (not in git; see webapp/README.md):
+  webapp/models/overview/<tag>/fold<k>.pt   ConvNeXt-T overview models (ov25_cnx, ov25_cnx_s1)
+  webapp/models/detector/fold<k>.pt         ResNet-18 cell detector r18_centre
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+MODELS = HERE / "models"
+_CACHE: dict = {}
+
+
+def _files():
+    return sorted((MODELS / "overview").glob("*/fold*.pt")), sorted((MODELS / "detector").glob("fold*.pt"))
+
+
+def ready() -> bool:
+    ov, det = _files()
+    return bool(ov) and bool(det)
+
+
+def _load():
+    if _CACHE:
+        return _CACHE
+    import torch
+
+    from sar.detector import DetectorConfig, make_model
+    from sar.env import ROWS, COLS
+    from sar.overview import OverviewFCN
+
+    torch.set_num_threads(max(1, torch.get_num_threads()))
+    ov_files, det_files = _files()
+    ov = []
+    for f in ov_files:
+        ck = torch.load(f, map_location="cpu")
+        cfg = ck["config"]
+        m = OverviewFCN((ROWS, COLS), pretrained=False, dropout=cfg["dropout"], arch=cfg.get("arch", "resnet18"))
+        m.load_state_dict(ck["state_dict"]); m.eval()
+        ov.append((m, tuple(cfg["input_size"])))
+    det = []
+    for f in det_files:
+        ck = torch.load(f, map_location="cpu")
+        cfg = DetectorConfig(**{k: v for k, v in ck.get("config", {}).items() if k in DetectorConfig.__dataclass_fields__})
+        m = make_model(cfg, pretrained=False); m.load_state_dict(ck["state_dict"]); m.eval()
+        det.append((m, cfg.input_size))
+    _CACHE.update(ov=ov, det=det)
+    return _CACHE
+
+
+def _test_meta(D) -> dict:
+    """Platt parameters and the frozen detector threshold, as fixed in notebook 07."""
+    from sar.env import EpisodeData
+
+    t = EpisodeData.load(D.repo / "data" / "processed" / "test_episodes_ov2.npz")
+    return {"platt_ov": t.meta["platt_overview"], "platt_det": t.meta["platt_detector"], "thr": float(t.meta["detector_threshold"]),
+            "tta_det": json.loads((D.repo / "results" / "detector" / "r18_centre" / "metrics.json").read_text()).get("tta", True)}
+
+
+def score_photo(jpg_path: Path, D) -> dict:
+    """Raw and calibrated logits for one full photo (the same numbers score_test.py would write)."""
+    from PIL import Image
+
+    from sar.data import crop_cells, make_overview
+    from sar.detector import predict_logits as det_predict
+    from sar.env import ROWS, COLS
+    from sar.overview import predict_logits as ov_predict
+
+    M, meta = _load(), _test_meta(D)
+    t0 = time.time()
+    ov_img = make_overview(jpg_path, (COLS * 16, ROWS * 16))[None]  # 128 x 96, as overviews_128x96.npz
+    z_ov = np.mean([ov_predict(m, ov_img, "cpu", size, tta=True) for m, size in M["ov"]], axis=0)[0]
+    t1 = time.time()
+    tmp = Path(tempfile.mkdtemp(prefix="sar_upload_"))
+    paths = []
+    for k, cell in enumerate(crop_cells(jpg_path, 256)):
+        p = tmp / f"cell{k:02d}.jpg"
+        Image.fromarray(cell).save(p, quality=92)
+        paths.append(str(p))
+    z_det = np.mean([det_predict(m, paths, "cpu", size, workers=0, tta=meta["tta_det"]) for m, size in M["det"]], axis=0)
+    t2 = time.time()
+    a, b = meta["platt_ov"]
+    ad, bd = meta["platt_det"]
+    return {"prior_logit": (a * z_ov + b).astype(np.float32), "det_logit": z_det.reshape(ROWS, COLS).astype(np.float32),
+            "det_cal_logit": (ad * z_det + bd).reshape(ROWS, COLS).astype(np.float32), "thr": meta["thr"],
+            "overview_rgb": ov_img[0], "seconds": {"overview": round(t1 - t0, 2), "detector": round(t2 - t1, 2)},
+            "n_models": {"overview": len(M["ov"]), "detector": len(M["det"])}}
+
+
+def analyze(raw: bytes, D, level: int) -> dict:
+    from PIL import Image, ImageOps
+
+    from sar.env import EpisodeData
+    from sar.rl import RLConfig, level_battery, make_env
+    from sar.viz import COL, record
+
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    except Exception as e:
+        raise ValueError(f"not an image: {e}")
+    w, h = im.size
+    if min(w, h) < 480:
+        raise ValueError("photo too small (need at least 640 x 480; the models were trained on 4000 x 3000 drone photos)")
+    if h > w:
+        im = im.rotate(90, expand=True); w, h = im.size
+    tw = min(w, round(h * 4 / 3)); th = round(tw * 3 / 4)  # centre crop to 4:3, like the HERIDAL photos
+    left, top = (w - tw) // 2, (h - th) // 2
+    im = im.crop((left, top, left + tw, top + th))
+    tmp = Path(tempfile.mkdtemp(prefix="sar_upload_")) / "photo.jpg"
+    im.save(tmp, quality=95)
+
+    s = score_photo(tmp, D)
+    R, C = s["prior_logit"].shape
+    data = EpisodeData(np.array(["upload"]), np.array([5]), s["prior_logit"][None], s["det_logit"][None], s["det_cal_logit"][None],
+                       np.array([s["thr"]], np.float32), np.zeros((1, 1, R, C), bool), np.array([0]), {"source": "upload"})
+    run, label = D.run_dir("base", 5)
+    agent, cfg = D._policy(run)
+    c = RLConfig(**{**cfg, "channels": tuple(cfg["channels"]), "levels": tuple(cfg["levels"])})
+    env = make_env(data, [0], c, D._belief(5), battery=level_battery(data, level), augment=False)
+    from webapp.main import frame_json, grid_json, rule_name  # noqa: E402  (shared serialisers)
+
+    fires = (s["det_logit"] >= s["thr"]).ravel()
+    panels = []
+    for pol, name, color in [(r, rule_name(r).replace("_", "-"), COL.get(rule_name(r), "#2a78d6")) for r in D.rules("base")] + \
+                            [(agent, label, COL["ppo"])]:
+        frames, _ = record(env, pol, 0)
+        fj = [frame_json(f, show_people=False) for f in frames]
+        hits = sorted({a for a in frames[-1].path if a < R * C and fires[a]})
+        panels.append({"name": name, "color": color, "frames": fj, "detections": hits})
+    buf = io.BytesIO()
+    im.resize((1024, 768), Image.BICUBIC).save(buf, "JPEG", quality=88)
+    sig = lambda z: 1 / (1 + np.exp(-z.astype(np.float64)))  # noqa: E731
+    return {"jpeg": buf.getvalue(), "grid": grid_json(env), "battery0": float(env.battery0), "level": level,
+            "prior": np.round(sig(s["prior_logit"]).ravel(), 4).tolist(), "detector": np.round(sig(s["det_cal_logit"]).ravel(), 4).tolist(),
+            "fires": np.flatnonzero(fires).tolist(), "panels": panels, "seconds": s["seconds"], "n_models": s["n_models"]}

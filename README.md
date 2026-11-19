@@ -186,6 +186,10 @@ Every cross-validated comparison keeps its sign. PPO beats the lawnmower by 0.28
 
 **Demo (`09`, v3 extension G).** Search animations on full-resolution photos, battery 24: lawnmower, greedy-posterior and the learned agent side by side, on 3 test photos per world (the final agents of `07`) and 2 pool photos per world (held-out fold agents); "best" and "typical" picks are fixed rules and named in every file. They show the measured results on single photos: in the static world PPO and greedy find the same people on the same routes while the lawnmower finds 0/3; with moving people, on `test_MOB_0002` the learned agent follows a person who walks away (3/3 vs. 2/3 for greedy); with the altitude action the scans spend battery without finding more. Report strips (steps 0 / 6 / 12 / last) and stills: `figures/gifs/*.png` (GIFs regenerate with `scripts/make_gifs.py`). Interactive app `demo/app.py` (Gradio): *Watch* the strategies on any photo, or *Play* the search yourself and compare with greedy and the agent on the same photo.
 
+## Web application
+
+`webapp/` is a FastAPI app with a 3D front end (Three.js): replay the recorded searches on the 101 locked test photos (static, moving-people and altitude worlds), upload your own aerial photo and watch the overview model, the detector and the agent work on it, or search a photo yourself and compare with the rule and the agent. Run `uvicorn webapp.main:app --port 8001` from the repository root; details, weights and Hugging Face deployment in [`webapp/README.md`](webapp/README.md).
+
 ## Notebooks
 
 All notebooks run on Google Colab (T4) and are committed **with their outputs**, so results can be read without rerunning.

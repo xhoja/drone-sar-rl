@@ -1,0 +1,266 @@
+{
+ "models": {
+  "overview": {
+   "cv": {
+    "within_image_roc_auc": 0.947,
+    "pooled_roc_auc": 0.918,
+    "precision_at_8": 0.157,
+    "people_in_top8_cells": 0.787
+   },
+   "test_clean": {
+    "within_image_roc_auc": 0.952,
+    "pooled_roc_auc": 0.929,
+    "precision_at_8": 0.423,
+    "people_in_top8_cells": 0.75
+   },
+   "test_full": {
+    "within_image_roc_auc": 0.973,
+    "pooled_roc_auc": 0.953,
+    "precision_at_8": 0.323,
+    "people_in_top8_cells": 0.846
+   }
+  },
+  "detector": {
+   "cv": {
+    "n": 74208,
+    "positive_rate": 0.033,
+    "roc_auc": 0.97,
+    "ap": 0.754,
+    "accuracy": 0.927,
+    "balanced_accuracy": 0.933,
+    "recall": 0.94,
+    "fpr": 0.073,
+    "accuracy_all_negative": 0.967
+   },
+   "test_clean": {
+    "n": 1248,
+    "positive_rate": 0.099,
+    "roc_auc": 0.914,
+    "ap": 0.795,
+    "accuracy": 0.954,
+    "balanced_accuracy": 0.898,
+    "recall": 0.829,
+    "fpr": 0.033,
+    "accuracy_all_negative": 0.901
+   },
+   "test_full": {
+    "n": 4848,
+    "positive_rate": 0.064,
+    "roc_auc": 0.951,
+    "ap": 0.861,
+    "accuracy": 0.964,
+    "balanced_accuracy": 0.934,
+    "recall": 0.9,
+    "fpr": 0.032,
+    "accuracy_all_negative": 0.936
+   }
+  },
+  "block_detector": {
+   "cv": {
+    "n": 18552,
+    "positive_rate": 0.106,
+    "roc_auc": 0.923,
+    "ap": 0.753,
+    "accuracy": 0.943,
+    "balanced_accuracy": 0.799,
+    "recall": 0.617,
+    "fpr": 0.019,
+    "accuracy_all_negative": 0.894
+   },
+   "test_clean": {
+    "n": 312,
+    "positive_rate": 0.295,
+    "roc_auc": 0.926,
+    "ap": 0.879,
+    "accuracy": 0.83,
+    "balanced_accuracy": 0.718,
+    "recall": 0.446,
+    "fpr": 0.009,
+    "accuracy_all_negative": 0.705
+   },
+   "test_full": {
+    "n": 1212,
+    "positive_rate": 0.208,
+    "roc_auc": 0.947,
+    "ap": 0.895,
+    "accuracy": 0.913,
+    "balanced_accuracy": 0.801,
+    "recall": 0.611,
+    "fpr": 0.008,
+    "accuracy_all_negative": 0.792
+   }
+  }
+ },
+ "search": {
+  "levels": [
+   16,
+   24,
+   32
+  ],
+  "cv": {
+   "lawnmower": [
+    0.262,
+    0.451,
+    0.661
+   ],
+   "greedy_distance": [
+    0.834,
+    0.9,
+    0.921
+   ],
+   "greedy_posterior": [
+    0.826,
+    0.901,
+    0.918
+   ],
+   "rollout": [
+    0.841,
+    0.903,
+    0.915
+   ],
+   "ppo": [
+    0.825,
+    0.9,
+    0.916
+   ],
+   "oracle": [
+    0.938,
+    0.947,
+    0.947
+   ]
+  },
+  "test_full": {
+   "lawnmower": [
+    0.202,
+    0.431,
+    0.667
+   ],
+   "greedy_distance": [
+    0.923,
+    0.956,
+    0.957
+   ],
+   "greedy_posterior": [
+    0.908,
+    0.937,
+    0.944
+   ],
+   "rollout": [
+    0.923,
+    0.953,
+    0.947
+   ],
+   "ppo": [
+    0.907,
+    0.938,
+    0.944
+   ],
+   "oracle": [
+    0.96,
+    0.964,
+    0.964
+   ]
+  },
+  "test_clean": {
+   "lawnmower": [
+    0.363,
+    0.569,
+    0.785
+   ],
+   "greedy_distance": [
+    0.836,
+    0.89,
+    0.897
+   ],
+   "greedy_posterior": [
+    0.823,
+    0.88,
+    0.898
+   ],
+   "rollout": [
+    0.823,
+    0.895,
+    0.898
+   ],
+   "ppo": [
+    0.815,
+    0.88,
+    0.897
+   ],
+   "oracle": [
+    0.909,
+    0.917,
+    0.917
+   ]
+  },
+  "n_photos": {
+   "cv": 817,
+   "test_full": 101,
+   "test_clean": 26
+  }
+ },
+ "a3_test_full": {
+  "lawnmower": [
+   0.231,
+   0.354,
+   0.544
+  ],
+  "greedy_distance": [
+   0.706,
+   0.728,
+   0.723
+  ],
+  "greedy_posterior": [
+   0.804,
+   0.844,
+   0.856
+  ],
+  "oracle": [
+   0.973,
+   0.993,
+   0.998
+  ],
+  "ppo_fa": [
+   0.816,
+   0.867,
+   0.886
+  ],
+  "distilled+ppo": [
+   0.823,
+   0.837,
+   0.868
+  ]
+ },
+ "a3_cv": {
+  "greedy_posterior": [
+   0.713,
+   0.769,
+   0.782
+  ],
+  "ppo_fa": [
+   0.722,
+   0.781,
+   0.804
+  ],
+  "distilled+ppo": [
+   0.724,
+   0.8,
+   0.814
+  ]
+ },
+ "data": {
+  "pool_photos": 1546,
+  "test_photos": 101,
+  "test_people": 337,
+  "clean_test_photos": 26,
+  "grid": [
+   6,
+   8
+  ],
+  "duplicates_found": 75
+ },
+ "notes": {
+  "a3_cv": "notebook 06c, folds 1-4, Holm-significant; test: same sign, not significant after Holm (07 \u00a711)",
+  "test_prior": "mean of 7 of the 15 overview fold models (8 checkpoints never saved)"
+ }
+}

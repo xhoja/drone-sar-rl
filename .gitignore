@@ -112,3 +112,5 @@ results/test/blocks_pool_and_test.npz
 !results/test/rl/final_ppo_all/fold5_seed0/model.zip
 !results/test/rl/a3_ppo_ft_all/fold5_seed0/model.zip
 !results/test/rl/c_ppo_s*_all/fold5_seed0/model.zip
+# web app: upload-mode weights stay out of git (Hugging Face Space only)
+webapp/models/
