@@ -248,7 +248,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] D: `08` analysis (run + findings 13 Nov)
 
 ### Week of 23–29 Nov: lockbox test
-- [ ] Extend `07` / `score_test.py` to the v3 agents (uncertainty, block detector), freeze, run once
+- [x] Extend `07` / `score_test.py` to the v3 agents (A3, altitude, block detector; uncertainty dropped after `06e`), freeze, run once (19 Nov; test prior = 7 of 15 fold models)
 - [ ] G: `09` Gradio demo + GIFs
 
 ### Week of 30 Nov–6 Dec: report and slides
