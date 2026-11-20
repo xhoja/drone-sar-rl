@@ -1,0 +1,194 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[a4paper,margin=2.1cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage[authoryear,round]{natbib}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlist{itemsep=1pt,topsep=2pt,leftmargin=1.2em}
+\setlength{\parskip}{2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\newcommand{\B}[1]{\textbf{#1}}
+
+\title{\vspace{-1.4cm}Can a Drone Learn Where to Look?\\[2pt]\large Perception and reinforcement learning for drone search-and-rescue on real aerial photos}
+\author{Xhoi Ikonomi\\\small MSc AI \& Data Science, Deep Learning \& Reinforcement Learning}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+\begin{abstract}\noindent
+A search drone looks at a wilderness area from high altitude, then must decide which spots to inspect up close before its battery runs out. I build this task from HERIDAL, 1,647 real aerial search-and-rescue photos with labelled people. A ConvNeXt-Tiny overview model ranks the 48 cells of a photo from a blurry 128\,$\times$\,96 view, a ResNet-18 detector checks each visited cell, and a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) chooses where to fly. All choices are made with site-grouped cross-validation; a de-duplicated test set is opened once at the end. On unseen test photos the learned agent finds 88--94\,\% of people at a medium battery, against 43--57\,\% for the lawnmower sweep flown in practice. But it only \emph{ties} a two-line greedy rule. Five controlled extensions show why: with a sharp prior and people who stay put, greedy search is near-optimal and 77\,\% of the misses are perception misses. Learning beats the best hand-written rule only when people move, by 1--3 points in cross-validation (the same direction, not significant, on the 101 test photos).
+\end{abstract}
+
+\section{Introduction}
+In land search-and-rescue, drones fly over a search area and a human watches the video for a missing person. The standard flight is a lawnmower sweep: parallel lines that cover everything evenly. Battery time is the hard limit, so the question is whether a drone can spend it better by first looking from high up and then inspecting the most promising places. This project asks: \B{can a drone learn where to look, and when does learning beat a simple hand-written rule?} The intended users are search teams and drone-autonomy developers who need to know which part of such a system is worth improving.
+
+The setting follows Visual Active Search \citep{sarkar2024vas}, where an agent picks grid cells on satellite images to find vehicles, but differs in three ways: real wilderness photos of people \citep{bozic2019heridal}, a trained (imperfect) detector in the loop instead of an oracle query, and a battery that charges for distance flown. My contributions are: (i)~a full perception-to-search pipeline with a leakage-free protocol (I found that 75 of the 101 official test photos duplicate training photos); (ii)~a careful comparison of PPO and REINFORCE with eight baselines on unseen sites; (iii)~five controlled extensions that answer \emph{when} learning helps; (iv)~a one-time test, an error analysis and a public demo.
+
+\section{Data}
+\B{HERIDAL} \citep{bozic2019heridal} contains 4000\,$\times$\,3000 drone photos taken at 40--65\,m over Croatian and Bosnian terrain, with a box around every person (CC BY 3.0). After cleaning, the training pool has 1,546 photos from 13 sites with 2,892 people; 561 photos are empty. The official test set has 101 photos (337 people).
+
+\B{Task representation.} Each photo is split into a 6\,$\times$\,8 grid of 500\,px cells. A cell is positive if at least 25\,\% of a person's box lies in it (``overlap25'', the search's definition of found). People are small and rare: the median box is 72\,px long, only 3.3\,\% of cells are positive, and about 2 of 48 cells hold a person in a photo with people. The \emph{overview} is the whole photo down-scaled to 128\,$\times$\,96 pixels (16 per cell), which plays the role of the high-altitude view.
+
+\B{Cleaning and leakage.} An image-hash audit showed that 75 of the 101 test photos have a near-identical twin in the training set, mostly the same photo annotated twice, and two ``test'' sites are renamed training sites. I therefore report a \B{clean test set} of 26 photos (156 people) as primary and the full 101 photos for comparison only. Neighbouring frames of one flight overlap, so random splits leak. All model selection uses \B{site-grouped 5-fold cross-validation}: every site goes to exactly one fold, so each validation score is on terrain the model never saw. Training is nested: for outer fold $k$, fold $k{+}1$ is used for early stopping and the remaining three for fitting.
+
+\section{Method}
+Figure~\ref{fig:pipeline} shows the pipeline. Perception is trained first and frozen; the search environment then runs on its precomputed scores, so reinforcement learning runs on a CPU.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3mm,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=8mm, fill=#1!10},
+  box/.default=gray, arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box=blue] (photo) {photo\\4000$\times$3000};
+\node[box=blue, right=of photo] (ov) {overview\\128$\times$96};
+\node[box=blue, right=of ov] (cnx) {ConvNeXt-T\\ensemble + Platt};
+\node[box=orange, right=of cnx] (bel) {belief map\\(starts at prior)};
+\node[box=red, right=of bel] (pol) {policy: $\beta\log\frac{b_a}{c_a}$\\+ learned correction};
+\node[box=gray, right=of pol] (fly) {fly to cell $a$\\cost $1+d$};
+\node[box=green, below=6mm of fly] (det) {ResNet-18 detector\\on the 500\,px cell};
+\node[box=orange, left=of det, xshift=-14mm] (upd) {Bayesian update:\\cell + 8 neighbours};
+\draw[arr] (photo)--(ov); \draw[arr] (ov)--(cnx); \draw[arr] (cnx)--(bel);
+\draw[arr] (bel)--(pol); \draw[arr] (pol)--(fly); \draw[arr] (fly)--(det);
+\draw[arr] (det)--node[above]{fire / silent}(upd); \draw[arr] (upd.north) -- (upd.north |- bel.south);
+\node[below=1mm of cnx, text=gray, align=center] {perception (trained first, frozen)};
+\end{tikzpicture}
+\caption{Pipeline. The overview model gives a prior over the 48 cells; the agent repeatedly picks an affordable cell, the detector looks at it, and the belief map is updated. Visits must leave enough battery to fly home.}
+\label{fig:pipeline}
+\end{figure}
+
+\B{Overview model.} A fully convolutional network maps the up-sampled overview (512\,$\times$\,384) to 48 cell logits, trained with a class-weighted binary cross-entropy, AdamW, label smoothing and augmentation, and early stopping on the inner fold. The overview resolution was fixed in advance at 128\,$\times$\,96 by a pre-registered rule, so the view stays blurry enough to leave work for the search. Baselines are random scores and a centre prior. I compared ResNet-18 and ResNet-34 \citep{he2016resnet} with ConvNeXt-Tiny \citep{liu2022convnext}, both ImageNet-pretrained, and chose the variant by the share of people a greedy search finds with it, not only by AUC. The final prior averages several ConvNeXt-Tiny seeds and folds with 4-flip test-time augmentation and is calibrated with Platt scaling \citep{platt1999} fitted on other folds' out-of-fold scores.
+
+\B{Cell detector.} When the drone visits a cell, a ResNet-18 classifies a 224\,px resize of the full-resolution 500\,px cell (person / no person). The baseline is a small CNN trained from scratch. I tested label rules (centre point, overlap25, soft) and focal loss with hard negatives; the centre rule was kept by a pre-registered simplicity rule because the others were within one fold standard deviation. The detector fires when its logit passes a threshold set for a 5\,\% false-alarm rate on the inner fold; its Platt-calibrated probability enters the belief map.
+
+\B{Search environment.} A Gymnasium environment: the drone starts at a corner; visiting cell $a$ costs $1 + d$ battery, where $d$ is the flight distance in cells; a visit is allowed only if the drone can still fly home. Three batteries are used, sized so that a lawnmower covers 16, 24 or 32 of the 48 cells. A person counts as found when the drone visits a cell holding them and the detector fires. The \emph{belief map} starts at the prior and is updated after every visit by the detector's likelihood ratio, with a fitted neighbour effect (people come in groups). The score is the \B{share of a photo's people found} within the battery.
+
+\B{Baselines.} Random; \emph{lawnmower} (what teams fly); centre-first; greedy-overview (highest prior first); \emph{greedy-distance} (highest prior per unit cost); \emph{greedy-posterior} (highest belief per unit cost); a one-step rollout planner; and an oracle that knows where people are and only pays for flying.
+
+\B{Agents.} MaskablePPO \citep{schulman2017ppo,huang2022masking,raffin2021sb3} with invalid actions masked out, and REINFORCE \citep{williams1992reinforce} with the same network. The observation is a stack of 9 grid planes (prior, belief, visited, detector outcome, position, reachable, cost, battery, budget). The policy is \emph{residual} \citep{silver2018residual}: action logits are $\beta \log(b_a/c_a)$ plus a small convolutional network whose last layer starts at zero, so the untrained agent behaves like greedy-posterior and RL learns corrections. Without this term (``pure'' PPO) learning was much worse (Section~\ref{sec:results}). Settings were tuned on fold 0 only (learning rate $10^{-4}$, $\beta_0 = 5$, 300k steps, 16 environments); the reward is the share of people found, so the return equals the score.
+
+\B{Extensions (``when does learning pay off?'').} Each breaks one condition that makes greedy strong, with the same frozen perception: a 4$\times$ larger area (2\,$\times$\,2 photo mosaics, 12\,$\times$\,16 grid); a time-critical reward (a find at battery $b$ is worth $e^{-b/25}$); \B{moving people} (each person takes a random step with rate 0.05 per unit of flight); an \B{altitude action} (12 extra actions that scan a 2\,$\times$\,2 block from mid altitude with a separately trained block detector, at a hover cost $s \in \{0.5,1,2\}$); and the overview ensemble's spread as an extra input. For moving people I also compared planners (rollout with the motion model, MCTS \citep{kocsis2006uct} with up to 1,024 simulations) and a network distilled from MCTS by behaviour cloning and DAgger \citep{ross2011dagger}, then fine-tuned with PPO.
+
+\section{Experimental protocol}
+Perception is evaluated out-of-fold on all 1,546 pool photos. Because the detector sees 3.3\,\% positives, I report \B{average precision} (AP) and ROC-AUC, not accuracy: always answering ``no person'' already scores 96.7\,\% accuracy. For the overview, the right metric is \B{within-image ROC-AUC} (does it rank the cells of one photo correctly?) plus recall@8 (share of people in the 8 top-ranked cells), since the search only ever compares cells of the same photo. Search strategies are compared on the same photos with \B{paired Wilcoxon tests with Holm correction} \citep{holm1979} over all comparisons of a notebook, and 95\,\% cluster-bootstrap intervals over photos. Agents use folds 1--4 (817 photos with people) $\times$ 3 seeds, cross-fitted: an agent is never evaluated on photos from its training folds. The \B{locked test set} was opened once, after every model and extension was frozen; agents were retrained on all five pool folds with the chosen settings. Every run is logged; one PPO run takes about 3 minutes on a laptop CPU, the overview models about 15 minutes per variant on a free Colab T4.
+
+\section{Results}\label{sec:results}
+\B{Perception generalises.} Table~\ref{tab:models} compares cross-validation with the test set. ImageNet pretraining is decisive: the scratch detector reaches AP 0.06, the pretrained ResNet-18 0.75. For the overview, the backbone family mattered most: ConvNeXt-Tiny raised within-image AUC from 0.87 (ResNet-18/34) to 0.94, and the 3-seed ensemble to 0.948. Matching labels to the search target or a deeper ResNet changed almost nothing. The frozen models do not lose accuracy on the test photos. The test photos are, however, easier for the prior than the pool (recall@8 0.93 vs.\ 0.88 on the full set), so absolute search shares on test are higher; comparisons between strategies on the same photos are the result.
+
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4.5pt}
+\caption{Perception, cross-validated on unseen sites (CV) vs.\ the locked test set. Model rows pooled over all out-of-fold cells; baseline rows (random, centre, scratch CNN) are means over the 5 folds.}
+\label{tab:models}
+\begin{tabular}{llccc}
+\toprule
+Model & Metric & CV (1,546 photos) & Test clean (26) & Test full (101) \\
+\midrule
+Overview, random scores & within-image ROC-AUC & 0.502 & -- & -- \\
+Overview, centre prior & within-image ROC-AUC & 0.627 & -- & -- \\
+Overview, ConvNeXt-T ensemble & within-image ROC-AUC & \B{0.947} & \B{0.952} & \B{0.973} \\
+ & people in top 8 of 48 cells & 0.787 & 0.750 & 0.846 \\
+Detector, scratch CNN & AP & 0.060 & -- & -- \\
+Detector, ResNet-18 & AP & \B{0.754} & \B{0.795} & \B{0.861} \\
+ & ROC-AUC & 0.970 & 0.914 & 0.951 \\
+ & balanced accuracy (accuracy) & 0.933 (0.927) & 0.898 (0.954) & 0.934 (0.964) \\
+ & accuracy of ``never a person'' & 0.967 & 0.901 & 0.936 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\B{Training curves} (Figure~\ref{fig:training}). The overview model reaches its best early-stopping AUC after 1--6 epochs while the training loss keeps falling, so early stopping matters. The detector's AP drops from 0.99 on training cells to 0.92 on the early-stopping fold and 0.88 on unseen sites; most of the gap sits in two folds with new terrain, i.e.\ site shift rather than memorisation. The residual agents' held-out score is flat from the first evaluation: they start as greedy-posterior and never move away from it. The pure network learns (0.79\,$\rightarrow$\,0.82) but stays below greedy; PPO in the moving-people world keeps improving.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/training.pdf}
+\caption{Training and generalisation. (a) Overview: training loss and early-stopping within-image AUC per epoch, best epoch marked. (b) Detector AP at equal class mix on training cells, the early-stopping fold and unseen sites. (c) Search agents: share found on held-out (solid) and training (dashed) photos.}
+\label{fig:training}
+\end{figure}
+
+\B{Search: learned and greedy beat the lawnmower, and tie each other} (Table~\ref{tab:search}, Figure~\ref{fig:test}). In cross-validation, PPO finds 0.825 / 0.900 / 0.916 of people at the three batteries, against 0.262 / 0.451 / 0.661 for the lawnmower; greedy-distance reaches 0.834 / 0.900 / 0.921. No difference between PPO, REINFORCE and the greedy rules survives Holm correction; PPO makes greedy-posterior's choices on about 790 of 817 photos. The train/held-out gap is 0.005 and the seed spread at most 0.002, so this is not overfitting but a ceiling: the oracle is only 0.03--0.11 ahead. Removing the belief map or adding raw overview pixels changes nothing. The test set reproduces every comparison: PPO beats the lawnmower by 0.28--0.71 (Holm $p<10^{-4}$) and ties the greedy rules.
+
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4.5pt}
+\caption{Share of people found at batteries 16 / 24 / 32. CV: folds 1--4, 817 photos, agents = mean of 3 seeds. Test: one run of the retrained agents.}
+\label{tab:search}
+\begin{tabular}{lccc}
+\toprule
+Strategy & CV (unseen sites) & Test clean (26 photos) & Test full (101 photos) \\
+\midrule
+Lawnmower & 0.262 / 0.451 / 0.661 & 0.363 / 0.569 / 0.785 & 0.202 / 0.431 / 0.667 \\
+Greedy-distance & 0.834 / 0.900 / \B{0.921} & \B{0.836} / 0.890 / 0.897 & \B{0.923} / \B{0.956} / \B{0.957} \\
+Greedy-posterior & 0.826 / 0.901 / 0.918 & 0.823 / 0.880 / \B{0.898} & 0.908 / 0.937 / 0.944 \\
+Rollout planner & \B{0.841} / \B{0.903} / 0.915 & 0.823 / \B{0.895} / \B{0.898} & \B{0.923} / 0.953 / 0.947 \\
+REINFORCE & 0.825 / 0.898 / 0.915 & -- & -- \\
+\B{PPO} (residual) & 0.825 / 0.900 / 0.916 & 0.815 / 0.880 / 0.897 & 0.907 / 0.938 / 0.944 \\
+PPO, no greedy term & 0.779 / 0.825 / 0.849 & -- & -- \\
+Oracle & 0.938 / 0.947 / 0.947 & 0.909 / 0.917 / 0.917 & 0.960 / 0.964 / 0.964 \\
+\midrule
+\multicolumn{4}{l}{\emph{People move (found-aware belief for every strategy)}} \\
+Greedy-posterior & 0.713 / 0.769 / 0.782 & 0.713 / 0.771 / 0.776 & 0.804 / 0.844 / 0.856 \\
+MCTS (64--1,024 simulations) & 0.710--0.722 / 0.757--0.759 / 0.766--0.781 & -- & -- \\
+PPO-FA & 0.722 / 0.781 / 0.804 & \B{0.734} / \B{0.786} / \B{0.811} & 0.816 / \B{0.867} / \B{0.886} \\
+Distilled + PPO & \B{0.724} / \B{0.800} / \B{0.814} & 0.732 / 0.760 / 0.801 & \B{0.823} / 0.837 / 0.868 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/test/test_main_result.png}
+\caption{Locked test set, static world: share of people found per strategy; dashed line = oracle. Learned (PPO, pink) and greedy strategies cluster just below the oracle; the lawnmower (orange) finds far fewer at small batteries.}
+\label{fig:test}
+\end{figure}
+
+\B{When does learning pay off?} Figure~\ref{fig:gain} summarises the extensions. A larger area and a time-critical reward do not hurt greedy (PPO ties, or is 0.006 behind). The altitude action is a clean negative: a block scan is informative (block AP 0.75 vs.\ 0.61 for the prior alone), but at every hover cost the battery is better spent on low visits; PPO-scan repairs a badly tuned scan rule by scanning less and, at the highest cost, learns not to scan at all. The ensemble's spread carries no ranking information and the agent ignores it. \B{Moving people} is the one case where learning wins. PPO first beat the rules by 6--8 points, but I traced most of that to a flaw in the rules' belief: a cell where the detector fired stayed attractive, so greedy kept flying back to found people and false alarms. With that fixed for every strategy (``found-aware'' belief), greedy reaches 0.769 at battery 24, movement-aware rollout and MCTS only tie it at 50--200$\times$ the decision time, while PPO-FA beats it by +0.009 to +0.023 and distilled + PPO by up to +0.032 (Holm-significant). On the 101 test photos PPO-FA is again ahead (+0.012 / +0.023 / +0.030, bootstrap interval above zero at batteries 24 and 32), but not significant after Holm correction over 33 comparisons (best $p = 0.17$).
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.47\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{figures/learning_gain.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}\vspace{4pt}
+\caption{Learned agent minus the best hand-written rule, battery 24. Upper bars: cross-validation (outlined = significant after Holm); lower, lighter bars: the locked test set where the agent was retrained. Only the moving-people world gives a lasting gain; the large gain over the \emph{flawed} rule disappears once the rule's belief is fixed.}
+\label{fig:gain}
+\end{minipage}
+\end{figure}
+
+\section{Error analysis}
+\B{Where do misses come from?} Of the 307 people greedy search misses in cross-validation, 77\,\% are \emph{search misses}: the prior ranked their cell 18th on median (2nd for found people), so the battery ran out first. Only 23\,\% are detector misses. This agrees with the extension results: once the prior is sharp, decisions are nearly optimal and the remaining gap to the oracle is missing information. Improving the prior lifted every strategy by 0.09--0.17; no change to the policy came close.
+
+\B{Who is hard to find?} With SAM masks \citep{kirillov2023sam} for all 2,892 pool people, the detector finds larger people (odds ratio 2.4 per log-area unit), people in groups (2.3) and higher-contrast people, and struggles in clutter (0.71). But these effects do not transfer across sites: a site-grouped model predicts every outcome at chance (AUC 0.42--0.53). The hardest sites are TRS (forest, found 0.73) and ZRI (crowds the prior under-ranks). Many confident ``false alarms'' are unlabelled bystanders in park scenes, so measured precision is a lower bound.
+
+\B{What did not help} (all tested, all reported): a deeper ResNet, search-matched labels, soft labels and focal loss with hard negatives for the detector, the belief map as an RL input, raw overview pixels, the uncertainty plane, block scans, movement-aware planning and MCTS. A heavy-scanning setting chosen on fold 0 did not transfer to the other folds, a reminder that tuning on one easy fold can mislead.
+
+\section{Limitations}
+The world is a simulation built on photos: people stand still unless the moving-people extension makes them walk, the battery model ignores wind and altitude changes, and a single photo is the search area. Moving people are synthetic random walks. The clean test set is small (26 photos), and the full test set is contaminated and easier for the prior, so test shares are not comparable to CV in absolute terms. The test prior averages 7 of the 15 overview models (the other checkpoints were not saved); in CV a single seed was only 0.009 AUC worse. The detector threshold transfers poorly to new sites (1--20\,\% false alarms instead of 5\,\%). The belief update assumes cells are independent given their neighbours. Finally, all data come from one dataset and region.
+
+\section{Conclusion}
+Trained on real aerial photos and judged on unseen sites, a perception-plus-RL drone finds about twice as many people as the lawnmower sweep at a medium battery, and this holds on a test set opened once. Most of that gain comes from deep perception, especially a pretrained ConvNeXt overview model. The RL agent ties a greedy rule in the static world because the rule is already near-optimal. It wins, by a small margin, when people move and the agent must decide when revisiting pays. For practice, the lesson is to invest first in the prior that says where to look, and in learning only once the world has dynamics that simple rules cannot capture.
+
+\bigskip\noindent\small\B{Code, data processing and results:} \url{https://github.com/xhoja/drone-sar-rl} (notebooks 00--09 executed with outputs). \B{Interactive demo:} \url{https://huggingface.co/spaces/xhoja/drone-sar-mission-control}.
+
+\bibliographystyle{plainnat}
+{\footnotesize\setlength{\bibsep}{1.5pt}\bibliography{refs}}
+
+\appendix
+\section{Example search on a test photo}
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.78\linewidth]{../figures/gifs/a3_test_best_test_MOB_0002_strip.png}
+\caption{Moving-people world, test photo MOB\_0002, battery 24, steps 0 / 6 / 12 / end. Yellow glow = belief, dashed outlines = true people (unknown to the drone), green = found, red = false alarm. The learned agent follows a person who walks away and finds 3 of 3; greedy finds 2.}
+\end{figure}
+
+\section{Reproducibility}
+Pinned versions: PyTorch 2.14.1, torchvision 0.29.1, Stable-Baselines3 / sb3-contrib 2.9.0, Gymnasium 1.3.0. Perception notebooks (01--03c) ran on Colab T4; environment and RL notebooks (05--08) on a laptop CPU. Folds: \texttt{data/processed/folds.json}; every training run is logged in \texttt{results/runs.csv}; the report figures are recomputed from committed results by \texttt{report/make\_figures.py}.
+\end{document}
