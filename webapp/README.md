@@ -41,5 +41,27 @@ photos; gitignored). Without them the 128x96 overview is used.
 ## Numbers and deployment
 
 - `python scripts/webapp_metrics.py` recomputes `webapp/metrics.json` from committed results.
-- `python scripts/build_space.py --out /tmp/sar_space [--repo USER/SPACE]` bundles only what the app reads
-  (about 8 MB plus weights) with the `Dockerfile`, and uploads it to a Hugging Face Space (Docker SDK, port 7860).
+### Online version (static Space, free): https://huggingface.co/spaces/xhoja/drone-sar-mission-control
+
+```bash
+hf auth login                                                    # write token, once
+python scripts/build_static.py --out /tmp/sar_static --repo xhoja/drone-sar-mission-control
+```
+
+`build_static.py` (about 16 s, 89 MB) turns the app into plain files that the free static Space can host:
+
+| Mode | Online | How |
+|---|---|---|
+| Test missions | yes | all 1,515 searches the page can ask for (101 photos × static / moving-people / altitude with 3 scan costs × batteries 16/24/32), recorded through the same `webapp.main.search` route, as `data/search/*.json` |
+| Play, static world | yes | `js/static-play.js`, a JavaScript port of `SearchEnv` (battery rule, detector outcomes, `BeliefModel.update`); `tests/test_static_play.py` checks it against the server's `/api/play` routes step by step |
+| Play, moving people | local only | people's walks come from numpy's random generator |
+| Your photo | local only | needs the 12 model weights (about 1 GB) |
+
+`js/static-api.js` (added to the pages only by the build) answers the pages' `/api/*` calls from these files, so
+the pages are the same as the local app's. The Space is a copy of the build, not of the repo: rerun the command
+above after changing the app.
+
+### Docker Space (all modes; needs Hugging Face PRO on CPU hardware)
+
+`python scripts/build_space.py --out /tmp/sar_space [--repo USER/SPACE]` bundles only what the app reads
+(about 8 MB plus weights) with the `Dockerfile`, and uploads it to a Hugging Face Space (Docker SDK, port 7860).

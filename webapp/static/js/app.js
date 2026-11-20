@@ -194,7 +194,10 @@
     meta = await api("/api/meta");
     fillPhotos($("#mPhoto")); fillPhotos($("#pPhoto"));
     $("#mWorldNote").textContent = WORLD_NOTE.base;
-    if (!meta.upload) { $("#aInfo").textContent = "Upload analysis is not available on this server (model weights not installed)."; }
+    if (meta.static) {  // static Hugging Face build: precomputed missions, play in the static world, no upload
+      $("#aInfo").textContent = "This online version has no model server: analysing your own photo needs the 12 model weights (about 1 GB) and runs in the local app (see the project README). Test missions and play work here.";
+      const a3 = $('#pWorld button[data-v="a3"]'); if (a3) a3.remove();
+    } else if (!meta.upload) { $("#aInfo").textContent = "Upload analysis is not available on this server (model weights not installed)."; }
     const m = (location.hash || "#mission").slice(1);
     setMode(["mission", "analyze", "play"].includes(m) ? m : "mission");
     if (scene && mode === "mission") $("#mGo").click();
