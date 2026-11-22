@@ -1,36 +1,34 @@
 <!doctype html>
-<html lang="en" class="h-full">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mission Control · Drone SAR</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com/3.4.5"></script>
   <script>tailwind.config = { theme: { extend: { colors: { ink: "#0b1020" }, fontFamily: { sans: ["Inter", "sans-serif"], mono: ["JetBrains Mono", "monospace"] } } } };</script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body class="h-full bg-ink text-slate-200 font-sans">
+<body class="bg-ink text-slate-200 font-sans">
   <nav class="flex items-center justify-between px-5 h-14 border-b border-white/10 bg-ink/90 backdrop-blur sticky top-0 z-30">
     <a href="/" class="flex items-center gap-2 font-semibold tracking-tight"><span class="logo-dot"></span>SAR<span class="text-sky-400">·</span>RL <span class="text-slate-500 font-normal hidden sm:inline">Mission Control</span></a>
     <div class="flex gap-5 text-sm text-slate-400"><a href="/" class="hover:text-white">Home</a><a href="/app" class="text-white">App</a><a href="/about" class="hover:text-white">Method &amp; metrics</a></div>
   </nav>
 
-  <main class="grid lg:grid-cols-[300px_1fr_300px] gap-4 p-4 max-w-[1700px] mx-auto">
+  <main class="grid xl:grid-cols-[290px_minmax(0,1fr)] gap-4 p-4 max-w-[1780px] mx-auto">
     <!-- controls -->
-    <aside class="panel p-4 space-y-4 order-2 lg:order-1">
+    <aside class="panel p-4 space-y-4 self-start xl:sticky xl:top-[4.5rem]">
       <div class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-white/5 text-xs font-medium" id="modeTabs">
         <button data-mode="mission" class="tab tab-on">Test missions</button>
-        <button data-mode="analyze" class="tab">Your photo</button>
-        <button data-mode="play" class="tab">Play</button>
+        <button data-mode="analyze" class="tab">Analyse a photo</button>
+        <button data-mode="play" class="tab">You fly</button>
       </div>
 
       <section data-pane="mission" class="space-y-4">
-        <p class="hint">The 101 locked test photos. Three strategies fly the same photo with the same battery; every route is recorded by the real environment and the final agents of notebook 07.</p>
+        <p class="hint">The 101 locked test photos, never used for training or tuning. Three strategies fly the same photo with the same battery; every route comes from the real environment and the final agents of notebook 07.</p>
         <label class="lbl">Photo
-          <div class="flex gap-2 mt-1"><select id="mPhoto" class="inp flex-1"></select><button id="mRandom" class="btn-ghost" title="random photo">⟳</button></div>
+          <div class="flex gap-2 mt-1"><select id="mPhoto" class="inp flex-1 min-w-0"></select><button id="mRandom" class="btn-ghost" title="random photo">⟳</button></div>
         </label>
         <div><span class="lbl">World</span>
           <div class="seg mt-1" id="mWorld"><button data-v="base" class="on">Static</button><button data-v="a3">People move</button><button data-v="alt">Altitude</button></div>
@@ -46,23 +44,24 @@
       </section>
 
       <section data-pane="analyze" class="space-y-4 hidden">
-        <p class="hint">Upload an aerial photo (ideally a drone photo from 40–60 m, people a few dozen pixels tall). The overview model ranks the 48 cells, the cell detector looks into each one, and the agents plan a flight. On a new photo nobody knows where people are, so you see <b>detections</b>, not scores.</p>
-        <label id="drop" class="drop"><input id="aFile" type="file" accept="image/*" class="hidden"><span id="dropTxt">Drop a photo or click to choose</span></label>
+        <p class="hint">Run the full pipeline on a drone photo: the overview model ranks the 48 cells, the cell detector looks into each, and the agents plan a flight. On a new photo nobody knows where the people are, so the app shows <b>detections</b>, not people found.</p>
+        <div><span class="lbl">Sample photos (locked test set)</span>
+          <div id="samples" class="grid grid-cols-3 gap-1.5 mt-1.5"></div>
+          <p class="hint mt-1.5" id="samplesNote"></p>
+        </div>
+        <label id="drop" class="drop"><input id="aFile" type="file" accept="image/*" class="hidden"><span id="dropTxt">Or drop your own photo here</span></label>
         <div><span class="lbl">Battery</span>
           <div class="seg mt-1" id="aLevel"><button data-v="16">16</button><button data-v="24" class="on">24</button><button data-v="32">32</button></div>
         </div>
-        <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="aFull" class="mt-1"><span>Full ensemble <span class="hint block">7 overview + 5 detector models with flip averaging, exactly as on the test set (~20 s). Off: 5 + 5 models without flips, ~4× faster.</span></span></label>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="aFull" class="mt-1"><span>Full ensemble <span class="hint block">7 overview + 5 detector models with flip averaging, exactly as on the test set (~20 s). Off: 5 + 5 models, ~5 s.</span></span></label>
         <button id="aGo" class="btn w-full" disabled>Analyse</button>
-        <div id="aLayers" class="hidden space-y-2 text-sm">
-          <label class="flex items-center gap-2"><input type="checkbox" id="aDet" checked> detector hits (orange)</label>
-        </div>
         <p class="hint" id="aInfo"></p>
       </section>
 
       <section data-pane="play" class="space-y-4 hidden">
-        <p class="hint">You are the pilot. Click a cell to fly there and look. People stay hidden until you find them; flying costs battery and you must be able to get home. At the end, see how the best rule and the agent did on the same photo.</p>
+        <p class="hint">You are the pilot. Click a cell to fly there and look. People stay hidden until you find them; flying costs battery and you must be able to get home (dark cells are out of reach). At the end, compare with the rule and the agent on the same photo.</p>
         <label class="lbl">Photo
-          <div class="flex gap-2 mt-1"><select id="pPhoto" class="inp flex-1"></select><button id="pRandom" class="btn-ghost">⟳</button></div>
+          <div class="flex gap-2 mt-1"><select id="pPhoto" class="inp flex-1 min-w-0"></select><button id="pRandom" class="btn-ghost">⟳</button></div>
         </label>
         <div><span class="lbl">World</span>
           <div class="seg mt-1" id="pWorld"><button data-v="base" class="on">Static</button><button data-v="a3">People move</button></div>
@@ -71,50 +70,85 @@
           <div class="seg mt-1" id="pLevel"><button data-v="16">16</button><button data-v="24" class="on">24</button><button data-v="32">32</button></div>
         </div>
         <div class="flex gap-2"><button id="pGo" class="btn flex-1">New search</button><button id="pLand" class="btn-ghost" disabled>Land</button></div>
+        <div id="compare" class="hidden"></div>
       </section>
+
+      <div class="pt-3 border-t border-white/10 text-xs text-slate-400 space-y-2" id="legend">
+        <div class="lbl">Map legend</div>
+        <div><div class="heatbar"></div><div class="flex justify-between text-[10px] mt-0.5"><span>belief 0</span><span>0.25</span><span>≥ 0.5</span></div>
+          <div class="text-[11px] mt-0.5">chance a person is in a cell not yet searched</div></div>
+        <div class="flex items-center gap-2"><span class="lg lg-hit"></span>looked: person found</div>
+        <div class="flex items-center gap-2"><span class="lg lg-fa">✕</span>detector fired, nobody there</div>
+        <div class="flex items-center gap-2"><span class="lg lg-none"></span>looked, nothing seen (dimmed)</div>
+        <div class="flex items-center gap-2"><span class="lg lg-det">!</span>detector hit (your photo)</div>
+        <div class="flex items-center gap-2"><span class="lg lg-person"></span>person not found (answer)</div>
+        <div class="flex items-center gap-2"><span class="lg lg-scan"></span>block scan from altitude</div>
+        <div class="flex items-center gap-2"><span class="lg lg-step">7</span>order of the looks · <b class="text-slate-200">H</b> home</div>
+      </div>
     </aside>
 
-    <!-- 3D view -->
-    <section class="order-1 lg:order-2 space-y-3">
-      <div class="panel relative overflow-hidden" style="height: min(68vh, 720px)">
-        <div id="view" class="absolute inset-0"></div>
-        <div id="hud" class="absolute top-3 left-3 right-3 flex justify-between pointer-events-none">
-          <div class="chip" id="hudTitle">Choose a photo and launch a mission</div>
-          <div class="chip font-mono" id="hudStep">step 0</div>
+    <div class="space-y-4 min-w-0">
+      <!-- stage -->
+      <section class="panel p-3">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <div class="text-sm font-semibold text-slate-100 mr-auto" id="title">Choose a photo and launch a mission</div>
+          <label class="tog"><input type="checkbox" id="optHeat" checked><span>belief heat</span></label>
+          <label class="tog"><input type="checkbox" id="optPeople" checked><span>show people</span></label>
+          <label class="tog"><input type="checkbox" id="optNums" checked><span>step numbers</span></label>
+          <div class="seg seg-sm" id="viewMode"><button data-v="maps" class="on">Maps</button><button data-v="3d">3D</button></div>
+        </div>
+        <div id="maps" class="grid gap-3 md:grid-cols-3"></div>
+        <div id="view3d" class="hidden relative rounded-xl overflow-hidden" style="height:min(64vh,660px)"><div id="nogl" class="absolute inset-0 grid place-items-center hidden"><p class="hint">WebGL is not available in this browser.</p></div></div>
+        <div class="flex flex-wrap items-center gap-3 mt-3">
+          <button id="bPlay" class="btn-icon" title="play / pause (space)">▶</button>
+          <button id="bBack" class="btn-icon" title="step back (←)">⏮</button>
+          <button id="bFwd" class="btn-icon" title="step forward (→)">⏭</button>
+          <input id="timeline" type="range" min="0" max="0" step="0.01" value="0" class="flex-1 min-w-[140px] accent-sky-400">
+          <div class="chip font-mono" id="stepChip">step 0 / 0</div>
+          <div class="seg seg-sm" id="speed"><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button><button data-v="4">4×</button></div>
         </div>
         <div id="toast" class="toast hidden"></div>
-        <div id="loading" class="absolute inset-0 grid place-items-center bg-ink/60 hidden"><div class="spinner"></div></div>
-        <div id="nogl" class="absolute inset-0 grid place-items-center hidden"><p class="hint">WebGL is not available in this browser.</p></div>
-      </div>
-      <div class="panel p-3 flex flex-wrap items-center gap-3">
-        <button id="bPlay" class="btn-icon" title="play / pause">▶</button>
-        <button id="bBack" class="btn-icon" title="step back">⏮</button>
-        <button id="bFwd" class="btn-icon" title="step forward">⏭</button>
-        <input id="timeline" type="range" min="0" max="0" step="0.01" value="0" class="flex-1 min-w-[140px] accent-sky-400">
-        <div class="seg seg-sm" id="speed"><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button><button data-v="4">4×</button></div>
-        <div class="seg seg-sm" id="cam"><button data-v="orbit" class="on">Orbit</button><button data-v="top">Top</button><button data-v="follow">Follow</button></div>
-        <label class="text-xs flex items-center gap-1"><input type="checkbox" id="answer" checked> show people</label>
-        <label class="text-xs flex items-center gap-1"><input type="checkbox" id="solo"> focused drone only</label>
-      </div>
-    </section>
+        <div id="loading" class="fixed inset-0 z-40 grid place-items-center bg-ink/60 hidden"><div class="text-center"><div class="spinner mx-auto"></div><p class="hint mt-3" id="loadingTxt"></p></div></div>
+      </section>
 
-    <!-- strategies -->
-    <aside class="panel p-4 space-y-3 order-3">
-      <h3 class="text-sm font-semibold text-slate-300">Strategies <span class="text-slate-500 font-normal">(click to focus: belief columns and tiles follow it)</span></h3>
-      <div id="cards" class="space-y-2"><p class="hint">No mission yet.</p></div>
-      <div id="compare" class="hidden"></div>
-      <div class="pt-2 border-t border-white/10 text-xs text-slate-400 space-y-1.5">
-        <div class="flex items-center gap-2"><span class="sw" style="background:#ffd23f"></span>column height = belief that a person is in the cell</div>
-        <div class="flex items-center gap-2"><span class="sw" style="background:#2ee88a"></span>person found (beacon)</div>
-        <div class="flex items-center gap-2"><span class="sw" style="background:#ff4d4d"></span>detector fired, nobody there</div>
-        <div class="flex items-center gap-2"><span class="sw" style="background:#fff;opacity:.5"></span>looked, nothing seen</div>
-        <div class="flex items-center gap-2"><span class="sw ring"></span>person the drone has not found</div>
-        <div class="flex items-center gap-2"><span class="sw" style="background:#22d3ee"></span>block scan from altitude (probability)</div>
-      </div>
-    </aside>
+      <!-- numbers -->
+      <section class="grid lg:grid-cols-12 gap-4">
+        <div class="panel p-4 lg:col-span-4">
+          <h3 class="h3">Drone camera <span class="sub" id="camSub">what the focused drone saw at its last look</span></h3>
+          <canvas id="cam" class="cam mt-2"></canvas>
+          <div id="camCap" class="mt-2"></div>
+          <div id="camStrip" class="flex gap-1.5 mt-2 overflow-hidden"></div>
+        </div>
+        <div class="panel p-4 lg:col-span-5">
+          <h3 class="h3" id="chartTitle">People found vs. battery used <span class="sub">the core metric of the project</span></h3>
+          <div id="chart" class="mt-2"></div>
+          <div id="summary"></div>
+        </div>
+        <div class="panel p-4 lg:col-span-3">
+          <h3 class="h3" id="ctxTitle">Is this photo typical?</h3>
+          <div id="context" class="mt-2"></div>
+        </div>
+      </section>
+      <section class="grid lg:grid-cols-12 gap-4">
+        <div class="panel p-4 lg:col-span-7">
+          <h3 class="h3">Scoreboard <span class="sub" id="scoreSub">at the current step · click a row to focus that drone</span></h3>
+          <div id="score" class="mt-2 overflow-x-auto"></div>
+        </div>
+        <div class="panel p-4 lg:col-span-5">
+          <h3 class="h3" id="pstatsTitle">This photo: how the deep models did</h3>
+          <div id="pstats" class="mt-2"></div>
+        </div>
+      </section>
+    </div>
   </main>
+  <div id="tip" class="tip hidden"></div>
 
-  <script src="/static/js/scene.js"></script>
-  <script src="/static/js/app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" defer></script>
+  <script src="/static/js/player.js"></script>
+  <script src="/static/js/mapview.js"></script>
+  <script src="/static/js/insights.js"></script>
+  <script src="/static/js/scene.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
 </body>
 </html>

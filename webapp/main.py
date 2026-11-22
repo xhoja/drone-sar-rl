@@ -9,8 +9,9 @@ notebooks evaluated. Run from the repository root:
 Endpoints
     GET  /api/meta                 worlds, batteries, test photos, headline metrics
     GET  /api/photo/{id}/image     the photo (full-resolution thumbnail if available, else the 128x96 overview)
-    GET  /api/photo/{id}/maps      prior and detector probabilities per cell (+ people after the search)
-    POST /api/search               {photo, world, level, scan_cost} -> frames of lawnmower / rule / agent
+    GET  /api/photo/{id}/maps      prior, detector and people per cell + how the models did on the photo
+    GET  /api/samples              sample photos (2000x1500 test photos) for the upload demo
+    POST /api/search               {photo, world, level, scan_cost} -> frames of lawnmower / rule / agent + cell maps
     POST /api/play/start           {photo, world, level} -> play session + first frame
     POST /api/play/step            {sid, cell} -> next frame; at the end the rule's and agent's results
     POST /api/analyze              upload an aerial photo -> overview prior, detector, planned searches
@@ -41,9 +42,12 @@ from sar.viz import COL, Frame, advance, record, start  # noqa: E402
 
 STATIC = HERE / "static"
 THUMBS = HERE / "thumbs"  # optional full-resolution thumbnails <id>.jpg (exported on Colab)
+SAMPLES = HERE / "samples"  # optional 2000x1500 test photos for the live upload demo (Colab notebook webapp_photos)
 D = Demo(REPO)
 app = FastAPI(title="Drone SAR Mission Control")
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+SAMPLES.mkdir(exist_ok=True)
+app.mount("/samples", StaticFiles(directory=str(SAMPLES)), name="samples")
 
 SESSIONS: dict[str, dict] = {}  # play sessions and uploaded photos, kept in memory
 SESSION_TTL = 3600
@@ -125,11 +129,28 @@ def meta():
     photos = []
     for pid in D.photos("test"):
         photos.append({"id": pid, "people": D.n_people(pid), "clean": pid in D.clean, "site": pid.split("_")[1]})
-    metrics_file = HERE / "metrics.json"
+    metrics_file, curves_file = HERE / "metrics.json", HERE / "curves.json"
     return {"worlds": WORLD_NAMES, "levels": list(LEVELS), "scan_costs": list(SCAN_COSTS), "photos": photos,
             "pool_folds": D.pool_folds, "has_test": D.has_test,
             "metrics": json.loads(metrics_file.read_text()) if metrics_file.exists() else {},
+            "curves": json.loads(curves_file.read_text()) if curves_file.exists() else {},
             "upload": _inference_ready()}
+
+
+@app.get("/api/samples")
+def samples():
+    """Sample photos for the upload demo: locked test photos at 2000x1500 (never trained or tuned on)."""
+    from PIL import Image
+
+    out = []
+    for f in sorted(SAMPLES.glob("test_*.jpg")):
+        if f.stem not in D.pos:
+            continue
+        with Image.open(f) as im:
+            w, h = im.size
+        out.append({"id": f.stem, "people": D.n_people(f.stem), "width": w, "height": h,
+                    "url": f"/samples/{f.name}", "thumb": f"/api/photo/{f.stem}/image"})
+    return out
 
 
 @app.get("/api/photo/{pid}/image")
@@ -150,15 +171,44 @@ def photo_image(pid: str):
     return Response(buf.getvalue(), media_type="image/jpeg")
 
 
-@app.get("/api/photo/{pid}/maps")
-def photo_maps(pid: str):
+def _auc(score: np.ndarray, pos: np.ndarray) -> float | None:
+    """Rank AUC (ties count half): how well `score` puts positive cells above negative ones."""
+    p, n = score[pos], score[~pos]
+    if not len(p) or not len(n):
+        return None
+    gt = (p[:, None] > n[None, :]).mean() + 0.5 * (p[:, None] == n[None, :]).mean()
+    return round(float(gt), 3)
+
+
+def cell_maps(pid: str) -> dict:
+    """Per-cell model outputs for one test photo, plus how the two deep models did on it.
+
+    prior     calibrated overview probability per cell (what the drone knows before take-off)
+    detector  calibrated cell-detector probability per cell (what a low look would report)
+    fires     cells where the detector fires (logit >= the frozen threshold of notebook 07)
+    stats     overview within-photo ROC-AUC, people cells in the 8 highest-prior cells, and the
+              detector's confusion counts if every cell were looked at once (48 cells)
+    """
     i = _photo(pid)
     d = D.data
-    return {"prior": np.round(_sig(d.prior_logit[i]).ravel(), 4).tolist(),
-            "detector": np.round(_sig(d.det_cal_logit[i]).ravel(), 4).tolist(),
-            "fires": np.flatnonzero((d.det_logit[i] >= d.det_thr[i]).ravel()).tolist(),
-            "people_cells": np.flatnonzero((d.cell_people[i] > 0).ravel()).tolist(),
-            "n_people": int(d.n_people[i]), "clean": pid in D.clean}
+    prior = _sig(d.prior_logit[i]).ravel()
+    det = _sig(d.det_cal_logit[i]).ravel()
+    fires = (d.det_logit[i] >= d.det_thr[i]).ravel()
+    pos = (d.cell_people[i] > 0).ravel()
+    top8 = np.argsort(-prior)[:8]
+    stats = {"overview_auc": _auc(prior, pos), "people_cells": int(pos.sum()),
+             "people_cells_in_top8": int(pos[top8].sum()),
+             "det_tp": int((fires & pos).sum()), "det_fp": int((fires & ~pos).sum()),
+             "det_fn": int((~fires & pos).sum()), "det_tn": int((~fires & ~pos).sum()),
+             "detector_auc": _auc(det, pos)}
+    return {"prior": np.round(prior, 4).tolist(), "detector": np.round(det, 4).tolist(),
+            "fires": np.flatnonzero(fires).tolist(), "people_cells": np.flatnonzero(pos).tolist(),
+            "n_people": int(d.n_people[i]), "clean": pid in D.clean, "stats": stats}
+
+
+@app.get("/api/photo/{pid}/maps")
+def photo_maps(pid: str):
+    return cell_maps(pid)
 
 
 class SearchReq(BaseModel):
@@ -177,7 +227,7 @@ def search(req: SearchReq):
     su = D.setup(req.photo, req.world, req.level, sc)
     return {"photo": req.photo, "world": req.world, "level": req.level, "scan_cost": sc, "battery0": su.battery0,
             "grid": grid_json(su.env), "n_people": D.n_people(req.photo), "fold": su.fold,
-            "panels": panels_json(su)}
+            "panels": panels_json(su), "cells": cell_maps(req.photo)}
 
 
 # ---- play ------------------------------------------------------------------------------------------

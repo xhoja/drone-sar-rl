@@ -13,6 +13,9 @@
   async function route(path, body) {
     if (path === "/api/meta") return json(await getJSON("data/meta.json"));
     if (path === "/api/search") return json(await getJSON(searchKey(body)));
+    if (path === "/api/samples") return json(await getJSON("data/samples.json"));
+    const maps = path.match(/^\/api\/photo\/([\w-]+)\/maps$/);
+    if (maps) return json(await getJSON(`data/maps/${maps[1]}.json`));
     if (path === "/api/analyze") return fail("Analysing your own photo needs the 12 model weights (about 1 GB) and runs in the local app: see the project README.", 503);
     if (path === "/api/play/start") {
       if (body.world !== "base") return fail("This online version plays the static world; the moving-people world runs in the local app.");

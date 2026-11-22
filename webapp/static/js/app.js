@@ -1,4 +1,6 @@
-/* Mission Control app: test missions, your photo, play. Talks to the FastAPI backend (webapp/main.py). */
+/* Mission Control app: test missions, analyse a photo, you fly. Talks to the FastAPI backend (webapp/main.py)
+ * or, in the static Hugging Face build, to static-api.js. One Player clock drives the 2D maps (MapView, one
+ * per strategy), the optional 3D scene (MissionScene) and the numeric panels (Insights). */
 (function () {
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -14,179 +16,318 @@
     s.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     s.dispatchEvent(new CustomEvent("change", { detail: b.dataset.v }));
   }));
+  const photoUrl = (id) => `/api/photo/${id}/image`;
+  const { nice, f3 } = Insights;
+  const cellName = MapView.cellName;
 
   const WORLD_NOTE = {
-    base: "Static world: people stay put. Measured on the test photos, PPO ties greedy and both find far more than the lawnmower.",
-    a3: "People move (random walk). The learned agent (distilled + PPO) revisits less and follows the belief; on average +0.01 to +0.03 over greedy.",
-    alt: "Altitude action: the drone can climb and scan a 2×2 block (cyan). Scans carry information but never paid for their battery in our results.",
+    base: "Static world: people stay put. On the test photos PPO ties the greedy belief rule (93.8% vs 93.7% found at battery 24) and both find more than twice what the lawnmower finds.",
+    a3: "People move (random walk). The learned agent (distilled + PPO) revisits less and follows the moving belief; on the test photos it finds 0.01–0.03 more than greedy, not significant after Holm.",
+    alt: "Altitude action: the drone can climb and scan a 2×2 block (cyan; the label is the block detector's probability). Scans carry real information, but in cross-validation no strategy with scans beat plain greedy; on the test photos PPO-scan is within about one point of greedy (not significant).",
   };
-  const NICE = { lawnmower: "Lawnmower", "greedy-posterior": "Greedy (belief)", "scan-greedy": "Scan-greedy", PPO: "PPO agent",
-                 "distilled+PPO": "Distilled + PPO", "PPO-scan": "PPO-scan", you: "You" };
 
-  let meta = null, scene = null, mode = "mission", current = null, play = null, upload = null;
-  try { scene = new MissionScene($("#view")); } catch (e) { $("#nogl").classList.remove("hidden"); console.error(e); }
+  let meta = null, mode = "mission", cur = null, play = null, scene = null, view = "maps", lastK = -1, sampleFile = null;
+  const player = new Player();
+  let views = [];
+  const chart = new Insights.Chart($("#chart"));
+  /* strategy colours, checked with the dataviz palette validator against the dark panel (#121a2e):
+     lightness band, chroma, colour-blind and normal-vision separation all pass; green/pink sit in the
+     colour-blind floor band, so names are always shown next to the colour (map headers, chart labels) */
+  const PALETTE = { lawnmower: "#c4741c", "greedy-posterior": "#1baf7a", "scan-greedy": "#4c7fe0",
+                    PPO: "#d6336c", "distilled+PPO": "#d6336c", "PPO-scan": "#d6336c", you: "#f8fafc" };
 
-  function toast(msg, ms = 2200) {
+  function toast(msg, ms = 2400) {
     const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
     clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.add("hidden"), ms);
   }
-  const loading = (on) => $("#loading").classList.toggle("hidden", !on);
+  const loading = (on, txt = "") => { $("#loading").classList.toggle("hidden", !on); $("#loadingTxt").textContent = txt; };
 
-  // ---- timeline + camera ------------------------------------------------------------------------
-  const tl = $("#timeline");
-  function syncTimeline() { if (!scene) return; tl.max = scene.steps; tl.value = scene.t; $("#bPlay").textContent = scene.playing ? "❚❚" : "▶"; requestAnimationFrame(syncTimeline); }
-  syncTimeline();
-  tl.addEventListener("input", () => { scene.pause(); scene.seek(parseFloat(tl.value)); });
-  $("#bPlay").onclick = () => (scene.playing ? scene.pause() : scene.play());
-  $("#bBack").onclick = () => { scene.pause(); scene.seek(Math.ceil(scene.t) - 1); };
-  $("#bFwd").onclick = () => { scene.pause(); scene.seek(Math.floor(scene.t) + 1); };
-  $("#speed").addEventListener("change", (e) => (scene.speed = parseFloat(e.detail)));
-  $("#cam").addEventListener("change", (e) => scene.view(e.detail));
-  $("#answer").onchange = (e) => { scene.opts.showAnswer = e.target.checked; scene.seek(scene.t); };
-  $("#solo").onchange = (e) => (scene.hideOthers = e.target.checked);
-
-  // ---- strategy cards ---------------------------------------------------------------------------
-  function renderCards(frames, panels, nPeople, battery0, extra = {}) {
-    $("#cards").innerHTML = panels.map((p, i) => {
-      const f = frames[i];
-      const fa = f.fired.filter((a) => !f.hit.includes(a)).length;
-      const found = extra.detections ? `${(p.detections || []).filter((a) => f.path.includes(a)).length} detections`
-                                     : `${f.n_found} / ${nPeople} found`;
-      return `<div class="card ${i === scene.focus ? "focus" : ""}" style="--c:${p.color}" data-i="${i}">
-        <div class="flex items-center justify-between"><span class="flex items-center gap-2 font-semibold text-sm">
-          <span class="sw" style="background:${p.color}"></span>${NICE[p.name] || p.name}</span>
-          <span class="font-mono text-sm ${extra.detections ? "text-amber-300" : "text-emerald-300"}">${found}</span></div>
-        <div class="bar mt-2"><i style="width:${(100 * f.battery / battery0).toFixed(0)}%;background:${p.color}"></i></div>
-        <div class="flex justify-between text-[11px] text-slate-400 mt-1"><span>battery ${f.battery.toFixed(1)} / ${battery0.toFixed(0)}</span>
-          <span>${f.path.length} moves${extra.detections ? "" : ` · ${fa} false alarm${fa === 1 ? "" : "s"}`}${f.scanned.length ? ` · ${f.scanned.length} scans` : ""}</span></div>
-      </div>`;
-    }).join("");
-    $$("#cards .card").forEach((c) => (c.onclick = () => { scene.setFocus(+c.dataset.i); }));
+  // ---- the current mission: one object every panel reads ------------------------------------------
+  /* m = {id, img, grid, panels, cells, nPeople, battery0, world, level, upload, title, ref, focus} */
+  function load(m) {
+    m.panels.forEach((p) => { if (PALETTE[p.name]) p.color = PALETTE[p.name]; });
+    cur = m; lastK = -1;
+    m.img = new Image(); m.img.src = m.url;
+    m.img.onload = () => { $("#cam")._key = null; lastK = -1; if (m.upload) Insights.hits($("#context"), ctx()); };
+    m.focus = m.focus ?? m.panels.length - 1;
+    $("#title").textContent = m.title;
+    buildMaps();
+    player.setSteps(Math.max(...m.panels.map((p) => p.frames.length)) - 1);
+    $("#timeline").max = player.steps;
+    // panels that do not change with time
+    $("#ctxTitle").textContent = m.upload ? "Detector hits on this photo" : m.play && !m.done ? "Test-set reference" : "Is this photo typical?";
+    $("#pstatsTitle").textContent = m.upload ? "Model output on this photo" : "This photo: how the deep models did";
+    $("#chartTitle").innerHTML = m.upload ? `Detector hits reached vs. battery used <span class="sub">no ground truth on a new photo</span>`
+                                          : `People found vs. battery used <span class="sub">the core metric of the project</span>`;
+    chart.setData(ctx());
+    if (m.upload) Insights.hits($("#context"), ctx());
+    else Insights.context($("#context"), ctx());
+    if (m.cells) Insights.photoStats($("#pstats"), ctx()); else $("#pstats").innerHTML = "";
+    if (scene && view === "3d") load3d();
   }
 
-  function bindScene(panels, nPeople, battery0, title, extra = {}) {
-    scene.onStep = (k, frames) => {
-      $("#hudStep").textContent = `step ${k} / ${scene.steps}`;
-      renderCards(frames, panels, nPeople, battery0, extra);
-    };
-    $("#hudTitle").textContent = title;
+  const ctx = () => cur && Object.assign({}, cur, { metrics: meta.metrics, onFocus: setFocus, onHover: (a) => hoverAll(a),
+    onSeek: (s) => { player.pause(); player.seek(s); }, onHighlight: (cells, color) => views.forEach((v) => (v.highlight = cells ? { cells, color } : null)) });
+
+  function buildMaps() {
+    const box = $("#maps"), n = cur.panels.length;
+    box.className = `grid gap-3 ${n === 1 ? "single" : n === 4 ? "md:grid-cols-2 2xl:grid-cols-4" : "md:grid-cols-3"}`;
+    box.innerHTML = cur.panels.map((p, i) => `<div class="mapcard" data-i="${i}" style="--c:${p.color}">
+        <div class="maphead"><span class="flex items-center gap-2 font-semibold text-sm"><span class="sw" style="background:${p.color}"></span>${nice(p.name)}</span>
+          <span class="font-mono text-sm" data-score></span></div>
+        <div class="bar mx-2 mb-2"><i data-bat style="background:${p.color}"></i></div>
+        <div class="mapbox"></div></div>`).join("");
+    views = cur.panels.map((p, i) => {
+      const card = box.children[i];
+      const v = new MapView(card.querySelector(".mapbox"), { heat: $("#optHeat").checked, showPeople: $("#optPeople").checked, numbers: $("#optNums").checked, showFires: true });
+      v.setImage(cur.img); v.setData({ grid: cur.grid, panel: p, cells: cur.cells, upload: !!cur.upload });
+      v.onHover = (a, e) => { hoverAll(a); tip(a, e, i); };
+      v.onClick = (a) => (cur.play && !cur.done ? onPlayClick(a) : setFocus(i));
+      if (cur.play && !cur.done) v.mask = new Set(play.mask);
+      card.querySelector(".maphead").onclick = () => setFocus(i);
+      return v;
+    });
+    markFocus();
+  }
+
+  function setFocus(i) { if (!cur) return; cur.focus = i; if (chart.ctx) chart.ctx.focus = i; markFocus(); $("#cam")._key = null; lastK = -1; if (scene && view === "3d") scene.setFocus(i); }
+  function markFocus() { $$("#maps .mapcard").forEach((c) => c.classList.toggle("focus", +c.dataset.i === cur.focus)); }
+  function hoverAll(a) { views.forEach((v) => (v.hover = a)); }
+
+  // tooltip with the numbers behind a cell
+  function tip(a, e, i) {
+    const t = $("#tip");
+    if (a < 0 || !cur) { t.classList.add("hidden"); return; }
+    const p = cur.panels[i], k = views[i].frameIndex(player.t), fr = p.frames[k], n = cur.grid.rows * cur.grid.cols;
+    const step = fr.path.indexOf(a);
+    let outcome = "not searched yet";
+    if (step >= 0) {
+      const fired = fr.fired.includes(a), hit = fr.hit.includes(a);
+      outcome = `looked at step ${step + 1}: ${cur.upload ? (fired ? "detector fires" : "nothing detected") : hit ? "person found" : fired ? "false alarm" : "nothing seen"}`;
+    }
+    const c = cur.cells;
+    const rows = [[`belief now (${nice(p.name)})`, f3(fr.belief[a])]];
+    if (c) rows.unshift(["overview prior", f3(c.prior[a])]);
+    const hidden = cur.play && !cur.done && step < 0;  // playing: the detector is only known after a look
+    if (c && cur.world !== "a3" && !hidden) rows.push(["detector p", `${f3(c.detector[a])}${c.fires.includes(a) ? " · fires" : ""}`]);
+    if (c && c.people_cells && $("#optPeople").checked && !cur.upload && !(cur.play && !cur.done) && cur.world !== "a3")
+      rows.push(["people here", c.people_cells.includes(a) ? "yes" : "no"]);
+    t.innerHTML = `<div class="font-semibold text-white mb-1">Cell ${cellName(a, cur.grid.cols)}</div>` +
+      rows.map(([l, v]) => `<div class="flex justify-between gap-4"><span class="text-slate-400">${l}</span><span class="font-mono">${v}</span></div>`).join("") +
+      `<div class="text-slate-400 mt-1">${outcome}</div>`;
+    t.classList.remove("hidden");
+    const x = Math.min(window.innerWidth - 250, e.clientX + 14), y = Math.min(window.innerHeight - 150, e.clientY + 14);
+    t.style.left = `${x}px`; t.style.top = `${y}px`;
+  }
+
+  // ---- clock: draw every frame, recompute numbers when the step changes ----------------------------
+  player.on((t) => {
+    if (!cur) return;
+    if (view === "maps") views.forEach((v) => v.draw(t));
+    else if (scene) scene.setTime(t);
+    const k = player.k;
+    $("#timeline").value = t;
+    $("#bPlay").textContent = player.playing ? "❚❚" : "▶";
+    if (k === lastK) return;
+    lastK = k;
+    $("#stepChip").textContent = `step ${k} / ${player.steps}`;
+    const c = ctx();
+    cur.panels.forEach((p, i) => {
+      const s = Insights.stats(p, k, c), card = $(`#maps .mapcard[data-i="${i}"]`); if (!card) return;
+      card.querySelector("[data-score]").innerHTML = cur.upload ? `<span class="text-amber-300">${s.det} hits</span>`
+        : `<span class="text-emerald-300">${s.found}</span><span class="text-slate-500"> / ${cur.nPeople} found</span>`;
+      card.querySelector("[data-bat]").style.width = `${(100 * (1 - s.used)).toFixed(0)}%`;
+    });
+    chart.ctx.focus = cur.focus; chart.update(k);
+    $("#summary").innerHTML = Insights.summary(c, k);
+    Insights.scoreboard($("#score"), c, k);
+    Insights.camera($("#cam"), $("#camStrip"), $("#camCap"), c, k);
+  });
+
+  // ---- transport ---------------------------------------------------------------------------------
+  $("#timeline").addEventListener("input", (e) => { player.pause(); player.seek(parseFloat(e.target.value)); });
+  $("#bPlay").onclick = () => (player.playing ? player.pause() : player.play());
+  $("#bBack").onclick = () => { player.pause(); player.seek(Math.ceil(player.t) - 1); };
+  $("#bFwd").onclick = () => { player.pause(); player.seek(Math.floor(player.t) + 1); };
+  $("#speed").addEventListener("change", (e) => (player.speed = parseFloat(e.detail)));
+  document.addEventListener("keydown", (e) => {
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.type !== "range") return;
+    if (e.code === "Space") { e.preventDefault(); $("#bPlay").click(); }
+    if (e.code === "ArrowLeft") $("#bBack").click();
+    if (e.code === "ArrowRight") $("#bFwd").click();
+  });
+  const opt = (id, key) => ($(id).onchange = (e) => { views.forEach((v) => (v.opts[key] = e.target.checked)); if (scene && key === "showPeople") { scene.opts.showAnswer = e.target.checked; scene.setTime(player.t); scene._applyStep(player.k, true); } });
+  opt("#optHeat", "heat"); opt("#optPeople", "showPeople"); opt("#optNums", "numbers");
+
+  // ---- 3D view (loaded on demand) ---------------------------------------------------------------
+  $("#viewMode").addEventListener("change", (e) => {
+    view = e.detail;
+    $("#maps").classList.toggle("hidden", view !== "maps");
+    $("#view3d").classList.toggle("hidden", view !== "3d");
+    if (view === "3d") {
+      if (!scene) {
+        try { scene = new MissionScene($("#view3d")); scene.external = true; }
+        catch (err) { $("#nogl").classList.remove("hidden"); console.error(err); return; }
+        scene.onCellClick = (a) => (cur && cur.play && !cur.done ? onPlayClick(a) : null);
+      }
+      if (cur) load3d();
+    }
+  });
+  function load3d() {
+    scene.opts.showAnswer = $("#optPeople").checked && !(cur.play && !cur.done) && !cur.upload;
+    scene.setPhoto(cur.url, cur.grid.rows, cur.grid.cols);
+    scene.extraTiles = cur.upload ? { detect: new Set(cur.cells.fires) } : {};
+    scene.focus = cur.focus; scene.setPanels(cur.panels, cur.grid); scene.setTime(player.t);
   }
 
   // ---- photos -----------------------------------------------------------------------------------
   function fillPhotos(sel) {
-    sel.innerHTML = meta.photos.map((p) => `<option value="${p.id}">${p.id.replace("test_", "")} · ${p.people} people${p.clean ? " · clean" : ""}</option>`).join("");
+    sel.innerHTML = meta.photos.map((p) => `<option value="${p.id}">${p.id.replace("test_", "")} · ${p.people} ${p.people === 1 ? "person" : "people"}${p.clean ? " · clean" : ""}</option>`).join("");
     sel.value = "test_MOB_0002";
   }
   const randomPhoto = (sel) => { sel.value = meta.photos[Math.floor(Math.random() * meta.photos.length)].id; };
+
+  function reference(world, level, scan) {
+    const cv = meta.curves && meta.curves.worlds; if (!cv) return null;
+    const key = world === "alt" ? `alt_${Number(scan)}` : world, li = meta.levels.indexOf(level), M = meta.metrics || {};
+    const curves = cv[key] && cv[key][String(level)]; if (!curves) return null;
+    const oracle = world === "base" ? M.search?.test_full?.oracle?.[li] : world === "a3" ? M.a3_test_full?.oracle?.[li] : null;
+    return { curves, grid: meta.curves.grid, n: meta.curves.n_photos, oracle,
+             label: `${meta.worlds[world].toLowerCase()}, battery ${level}${world === "alt" ? `, scan cost ${scan}` : ""}` };
+  }
 
   // ---- mode switching ---------------------------------------------------------------------------
   function setMode(m) {
     mode = m;
     $$("#modeTabs .tab").forEach((t) => t.classList.toggle("tab-on", t.dataset.mode === m));
     $$("[data-pane]").forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== m));
-    $("#compare").classList.add("hidden");
-    if (scene) { scene.onCellClick = m === "play" ? onPlayClick : null; scene.extraTiles = {}; }
     history.replaceState(null, "", `#${m}`);
   }
   $$("#modeTabs .tab").forEach((t) => (t.onclick = () => setMode(t.dataset.mode)));
 
-  // ---- mission ----------------------------------------------------------------------------------
+  // ---- test missions ----------------------------------------------------------------------------
   $("#mWorld").addEventListener("change", (e) => { $("#mScanWrap").classList.toggle("hidden", e.detail !== "alt"); $("#mWorldNote").textContent = WORLD_NOTE[e.detail]; });
-  $("#mRandom").onclick = () => randomPhoto($("#mPhoto"));
+  $("#mRandom").onclick = () => { randomPhoto($("#mPhoto")); $("#mGo").click(); };
   $("#mGo").onclick = async () => {
     const body = { photo: $("#mPhoto").value, world: seg("mWorld").get(), level: +seg("mLevel").get(), scan_cost: +seg("mScan").get() };
-    loading(true);
+    loading(true, "Flying the three strategies");
     try {
       const r = await post("/api/search", body);
-      current = r;
-      scene.opts.showAnswer = $("#answer").checked;
-      scene.setPhoto(`/api/photo/${r.photo}/image`, r.grid.rows, r.grid.cols);
-      scene.focus = r.panels.length - 1;
-      bindScene(r.panels, r.n_people, r.battery0,
-        `${r.photo} · ${meta.worlds[r.world]} · battery ${r.level}${r.scan_cost ? ` · scan cost ${r.scan_cost}` : ""} · ${r.n_people} people`);
-      scene.setPanels(r.panels, r.grid);
-      scene.play();
+      load({ id: `${r.photo}|${r.world}|${r.level}|${r.scan_cost}`, url: photoUrl(r.photo), grid: r.grid, panels: r.panels, cells: r.cells,
+             nPeople: r.n_people, battery0: r.battery0, world: r.world, level: r.level,
+             title: `${r.photo.replace("test_", "")} · ${meta.worlds[r.world]} · battery ${r.level}${r.scan_cost ? ` · scan cost ${r.scan_cost}` : ""} · ${r.n_people} ${r.n_people === 1 ? "person" : "people"}`,
+             ref: reference(r.world, r.level, r.scan_cost) });
+      player.seek(0); player.play();
     } catch (e) { toast(e.message, 4000); } finally { loading(false); }
   };
 
-  // ---- your photo -------------------------------------------------------------------------------
+  // ---- analyse a photo --------------------------------------------------------------------------
   const drop = $("#drop"); let file = null;
-  const pick = (f) => { if (!f) return; file = f; $("#dropTxt").textContent = `${f.name} · ${(f.size / 1e6).toFixed(1)} MB`; $("#aGo").disabled = !meta.upload; };
+  const pick = (f) => { if (!f) return; file = f; sampleFile = null; $("#dropTxt").textContent = `${f.name} · ${(f.size / 1e6).toFixed(1)} MB`; $$("#samples .sample").forEach((s) => s.classList.remove("on")); $("#aGo").disabled = !meta.upload; };
   $("#aFile").onchange = (e) => pick(e.target.files[0]);
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", (e) => pick(e.dataTransfer.files[0]));
-  $("#aDet").onchange = () => { scene.extraTiles = $("#aDet").checked && upload ? { detect: new Set(upload.fires) } : {}; scene.seek(scene.t); };
+
+  function showAnalysis(r, label) {
+    load({ id: r.photo, url: r.url || photoUrl(r.photo), grid: r.grid, panels: r.panels, upload: true, nPeople: 0, battery0: r.battery0,
+           world: "base", level: r.level, cells: { prior: r.prior, detector: r.detector, fires: r.fires }, seconds: r.seconds, full: r.full,
+           title: `${label} · ${r.fires.length} detector hits of 48 cells · battery ${r.level}`, ref: null });
+    $("#aInfo").innerHTML = `${r.full ? "Full ensemble" : "Quick mode"}: overview ${r.n_models.overview} models in ${r.seconds.overview}s · detector ${r.n_models.detector} models × 48 cells in ${r.seconds.detector}s${r.tta ? " · flip averaging" : ""}.` +
+      (r.precomputed ? " <span class='text-slate-500'>(precomputed with the same pipeline)</span>" : "");
+    player.seek(0); setTimeout(() => player.play(), 600);
+  }
+
   $("#aGo").onclick = async () => {
-    if (!file) return;
-    const fd = new FormData(); fd.append("file", file);
-    loading(true);
-    try {
-      const r = await api(`/api/analyze?level=${seg("aLevel").get()}&full=${$("#aFull").checked}`, { method: "POST", body: fd });
-      upload = r;
-      scene.opts.showAnswer = false;
-      scene.setPhoto(`/api/photo/${r.photo}/image`, r.grid.rows, r.grid.cols);
-      scene.extraTiles = $("#aDet").checked ? { detect: new Set(r.fires) } : {};
-      scene.focus = r.panels.length - 1;
-      bindScene(r.panels, 0, r.battery0, `Your photo · ${r.fires.length} detector hits of 48 cells · battery ${r.level}`, { detections: true });
-      scene.setPanels(r.panels, r.grid);
-      $("#aLayers").classList.remove("hidden");
-      $("#aInfo").innerHTML = `${r.full ? "Full ensemble" : "Quick mode"}: overview ${r.n_models.overview} model${r.n_models.overview > 1 ? "s" : ""} in ${r.seconds.overview}s · detector ${r.n_models.detector} model${r.n_models.detector > 1 ? "s" : ""} × 48 cells in ${r.seconds.detector}s${r.tta ? " · flip averaging" : ""}.<br>` +
-        `Columns start as the overview prior; orange tiles are cells where the detector fires. The agents fly to the tallest columns first.`;
-      setTimeout(() => scene.play(), 900);
-    } catch (e) { toast(e.message, 5000); } finally { loading(false); }
+    const level = seg("aLevel").get(), full = $("#aFull").checked;
+    if (sampleFile && meta.static) {  // static build: analyses of the samples were precomputed
+      try { const r = await api(`data/samples/${sampleFile.id}_${level}.json`); showAnalysis({ ...r, precomputed: true }, `Sample ${sampleFile.id.replace("test_", "")}`); }
+      catch (e) { toast(e.message, 4000); }
+      return;
+    }
+    let f = file, label = file ? file.name : "";
+    if (sampleFile) { f = await (await fetch(sampleFile.url)).blob(); label = `Sample ${sampleFile.id.replace("test_", "")}`; }
+    if (!f) return;
+    const fd = new FormData(); fd.append("file", f, label || "photo.jpg");
+    loading(true, full ? "Full ensemble: 12 models with flip averaging, about 20 s" : "Overview and detector models, about 5 s");
+    try { showAnalysis(await api(`/api/analyze?level=${level}&full=${full}`, { method: "POST", body: fd }), label); }
+    catch (e) { toast(e.message, 5000); } finally { loading(false); }
   };
 
-  // ---- play -------------------------------------------------------------------------------------
+  async function initSamples() {
+    let list = [];
+    try { list = await api("/api/samples"); } catch (e) {}
+    if (!list.length) { $("#samples").innerHTML = ""; $("#samplesNote").textContent = "No sample photos installed (see webapp/README.md)."; return; }
+    $("#samples").innerHTML = list.map((s, i) => `<button class="sample" data-i="${i}" title="${s.id} · ${s.people} people · ${s.width}×${s.height}">
+      <img src="${s.thumb}" alt="${s.id}" loading="lazy"><span>${s.id.replace("test_", "")}</span></button>`).join("");
+    $$("#samples .sample").forEach((b) => (b.onclick = () => {
+      sampleFile = list[+b.dataset.i]; file = null;
+      $$("#samples .sample").forEach((x) => x.classList.toggle("on", x === b));
+      $("#dropTxt").textContent = "Or drop your own photo here";
+      $("#aGo").disabled = !(meta.upload || meta.static);
+    }));
+    $("#samplesNote").innerHTML = `Full-resolution test photos. Click one, then Analyse${meta.static ? "" : `, or <a class="underline" href="${list[0].url}" download>download one</a> and drop it in`}.`;
+  }
+
+  // ---- you fly ----------------------------------------------------------------------------------
   $("#pRandom").onclick = () => randomPhoto($("#pPhoto"));
   $("#pGo").onclick = async () => {
     loading(true);
     try {
       const body = { photo: $("#pPhoto").value, world: seg("pWorld").get(), level: +seg("pLevel").get() };
       const r = await post("/api/play/start", body);
-      play = { ...r, body, frames: [r.frame], panel: { name: "you", color: "#f8fafc", frames: [r.frame] }, busy: false };
-      scene.opts.showAnswer = false; scene.focus = 0;
-      scene.setPhoto(`/api/photo/${body.photo}/image`, r.grid.rows, r.grid.cols);
-      bindScene([play.panel], r.n_people, r.battery0, `Your search · ${body.photo} · ${meta.worlds[body.world]} · battery ${body.level} · ${r.n_people} people hidden`);
-      scene.setPanels([play.panel], r.grid);
+      play = { ...r, body, mask: r.mask, busy: false };
+      const panel = { name: "you", color: "#f8fafc", frames: [r.frame] };
+      let cells = null;
+      try { cells = await api(`/api/photo/${body.photo}/maps`); } catch (e) {}
+      load({ id: `play|${r.sid}`, url: photoUrl(body.photo), grid: r.grid, panels: [panel], cells: cells && { ...cells, people_cells: [] }, play: true, done: false,
+             nPeople: r.n_people, battery0: r.battery0, world: body.world, level: body.level, focus: 0,
+             title: `Your search · ${body.photo.replace("test_", "")} · ${meta.worlds[body.world]} · battery ${body.level} · ${r.n_people} hidden`,
+             ref: reference(body.world, body.level) });
+      play.cellsFull = cells;
       $("#pLand").disabled = false; $("#compare").classList.add("hidden");
-      toast("Click a cell on the photo to fly there", 3000);
+      toast("Click a cell on the map to fly there", 3000);
     } catch (e) { toast(e.message, 4000); } finally { loading(false); }
   };
   async function onPlayClick(cell) {
-    if (!play || play.done || play.busy) return;
+    if (!play || cur.done || play.busy) return;
     play.busy = true;
     try {
       const r = await post("/api/play/step", { sid: play.sid, cell });
       if (!r.ok) { toast(r.note); return; }
-      play.panel.frames.push(r.frame);
-      scene.play();  // animates the new hop
+      const panel = cur.panels[0];
+      panel.frames.push(r.frame); play.mask = r.mask;
+      views[0].mask = new Set(r.mask);
+      player.setSteps(panel.frames.length - 1, player.t); $("#timeline").max = player.steps; lastK = -1;
+      player.play();
       toast(r.note, 1800);
       if (r.done) finishPlay(r);
     } catch (e) { toast(e.message, 4000); } finally { play.busy = false; }
   }
   $("#pLand").onclick = async () => {
-    if (!play || play.done) return;
-    const r = await post(`/api/play/land/${play.sid}`, {});
-    play.panel.frames[play.panel.frames.length - 1] = r.frame;
-    finishPlay(r);
+    if (!play || cur.done) return;
+    finishPlay(await post(`/api/play/land/${play.sid}`, {}));
   };
   function finishPlay(r) {
-    play.done = true; $("#pLand").disabled = true;
-    const you = play.panel, n = play.n_people;
+    $("#pLand").disabled = true;
+    const you = cur.panels[0], n = play.n_people;
     you.frames[you.frames.length - 1] = r.frame;
     const all = [you, ...r.compare];
     const score = (p) => p.frames[p.frames.length - 1].n_found;
     $("#compare").classList.remove("hidden");
-    $("#compare").innerHTML = `<div class="panel p-3 mt-2 space-y-2"><div class="text-sm font-semibold">Same photo, same battery</div>` +
-      all.map((p) => `<div class="flex justify-between text-sm"><span class="flex items-center gap-2"><span class="sw" style="background:${p.color}"></span>${NICE[p.name] || p.name}</span><span class="font-mono">${score(p)} / ${n}</span></div>`).join("") +
-      `<button id="replayAll" class="btn-ghost w-full mt-1">Replay all four searches</button></div>`;
+    $("#compare").innerHTML = `<div class="rounded-lg border border-white/10 p-3 space-y-2"><div class="text-sm font-semibold">Same photo, same battery</div>` +
+      all.map((p) => `<div class="flex justify-between text-sm"><span class="flex items-center gap-2"><span class="sw" style="background:${p.color}"></span>${nice(p.name)}</span><span class="font-mono">${score(p)} / ${n}</span></div>`).join("") +
+      `<button id="replayAll" class="btn-ghost w-full mt-1">Replay all four side by side</button></div>`;
     $("#replayAll").onclick = () => {
-      scene.opts.showAnswer = true; scene.focus = 0;
-      bindScene(all, n, play.battery0, `You vs. the rule vs. the agents · ${play.body.photo}`);
-      scene.setPanels(all, play.grid); scene.play();
+      load({ ...cur, id: `${cur.id}|all`, panels: all, play: true, done: true, cells: play.cellsFull, focus: 0,
+             title: `You vs. the rule vs. the agents · ${play.body.photo.replace("test_", "")} · battery ${play.body.level}` });
+      player.seek(0); player.play();
     };
-    setTimeout(() => { scene.opts.showAnswer = true; scene.seek(scene.steps); toast(`Search over: you found ${score(you)} of ${n}`, 3500); }, 900);
+    cur.done = true; views[0].mask = null; cur.cells = play.cellsFull;
+    setTimeout(() => {
+      load({ ...cur, id: `${cur.id}|done` }); player.seek(player.steps);
+      toast(`Search over: you found ${score(you)} of ${n}`, 3500);
+    }, 900);
   }
 
   // ---- boot -------------------------------------------------------------------------------------
@@ -194,12 +335,14 @@
     meta = await api("/api/meta");
     fillPhotos($("#mPhoto")); fillPhotos($("#pPhoto"));
     $("#mWorldNote").textContent = WORLD_NOTE.base;
-    if (meta.static) {  // static Hugging Face build: precomputed missions, play in the static world, no upload
-      $("#aInfo").textContent = "This online version has no model server: analysing your own photo needs the 12 model weights (about 1 GB) and runs in the local app (see the project README). Test missions and play work here.";
+    if (meta.static) {
+      $("#aInfo").textContent = "Online version: the sample photos were analysed in advance with the same pipeline. Uploading your own photo needs the 12 model weights (about 1 GB) and runs in the local app.";
+      $("#drop").classList.add("hidden"); $("#aFull").closest("label").classList.add("hidden");
       const a3 = $('#pWorld button[data-v="a3"]'); if (a3) a3.remove();
-    } else if (!meta.upload) { $("#aInfo").textContent = "Upload analysis is not available on this server (model weights not installed)."; }
+    } else if (!meta.upload) $("#aInfo").textContent = "Upload analysis is not available on this server (model weights not installed).";
+    initSamples();
     const m = (location.hash || "#mission").slice(1);
     setMode(["mission", "analyze", "play"].includes(m) ? m : "mission");
-    if (scene && mode === "mission") $("#mGo").click();
+    $("#mGo").click();
   })().catch((e) => toast(e.message, 5000));
 })();

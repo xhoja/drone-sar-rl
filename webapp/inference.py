@@ -154,7 +154,7 @@ def analyze(raw: bytes, D, level: int, full: bool = False) -> dict:
         hits = sorted({a for a in frames[-1].path if a < R * C and fires[a]})
         panels.append({"name": name, "color": color, "frames": fj, "detections": hits})
     buf = io.BytesIO()
-    im.resize((1024, 768), Image.BICUBIC).save(buf, "JPEG", quality=88)
+    im.resize((2048, 1536), Image.LANCZOS).save(buf, "JPEG", quality=86)  # sharp enough for the drone-camera crops
     sig = lambda z: 1 / (1 + np.exp(-z.astype(np.float64)))  # noqa: E731
     return {"jpeg": buf.getvalue(), "grid": grid_json(env), "battery0": float(env.battery0), "level": level,
             "prior": np.round(sig(s["prior_logit"]).ravel(), 4).tolist(), "detector": np.round(sig(s["det_cal_logit"]).ravel(), 4).tolist(),

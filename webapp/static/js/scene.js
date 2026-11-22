@@ -227,6 +227,8 @@
       if (this.onStep) this.onStep(k, this.panels.map((q) => q.frames[Math.min(k, q.frames.length - 1)]));
     }
 
+    /* driven by an external clock (Player): only rebuild layers when the step changes */
+    setTime(t) { this.t = Math.max(0, Math.min(this.steps, t)); this._applyStep(Math.floor(this.t + 0.02)); }
     seek(t) { this.t = Math.max(0, Math.min(this.steps, t)); this._applyStep(Math.round(this.t), true); }
     play() { if (this.t >= this.steps) this.seek(0); this.playing = true; }
     pause() { this.playing = false; }
@@ -281,7 +283,7 @@
     _loop() {
       requestAnimationFrame(() => this._loop());
       const dt = Math.min(0.05, this.clock.getDelta());
-      if (this.playing && this.panels.length) {
+      if (this.playing && !this.external && this.panels.length) {
         this.t += (dt / this.opts.stepSeconds) * this.speed;
         if (this.t >= this.steps) { this.t = this.steps; this.playing = false; if (this.onEnd) this.onEnd(); }
         this._applyStep(Math.floor(this.t + 0.02));

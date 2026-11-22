@@ -115,3 +115,4 @@ results/test/blocks_pool_and_test.npz
 # web app: upload-mode weights stay out of git (Hugging Face Space only)
 webapp/models/
 webapp/thumbs/
+webapp/samples/

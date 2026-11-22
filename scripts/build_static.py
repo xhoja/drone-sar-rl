@@ -8,7 +8,10 @@ The static build keeps two of the three modes without a Python server:
                   as data/search/<photo>_<world>_<level>[_<scan cost>].json
   play          : static world only, run in the browser by js/static-play.js (a port of sar.env.SearchEnv,
                   checked against it by tests/test_static_play.py) from data/play/<photo>.json
-  your photo    : needs the 12 model weights (about 1 GB): local app only (python -m uvicorn webapp.main:app)
+  analyse       : the sample photos (webapp/samples, 2000x1500 test photos) are analysed here with the upload
+                  pipeline (webapp.inference.analyze, full ensemble by default) at every battery and saved as
+                  data/samples/<photo>_<level>.json (cached in webapp/samples/cache/); uploading your own photo
+                  needs the 12 model weights (about 1 GB): local app only (python -m uvicorn webapp.main:app)
 js/static-api.js answers the pages' /api/* calls from these files, so the pages are the same as the local app's.
 
     python scripts/build_static.py --out /tmp/sar_static                         # build only
@@ -48,9 +51,10 @@ short_description: Can a drone learn where to look? CNN perception + RL search
 
 A drone with a limited battery searches aerial photos (HERIDAL) for missing people: a ConvNeXt-Tiny
 overview model ranks the 48 cells of the photo, a ResNet-18 detector checks each visited cell, and a
-PPO agent decides where to fly next. Replay the recorded missions on the 101 locked test photos in 3D
-(lawnmower, greedy rule and the learned agents, in three worlds), or search a photo yourself and
-compare. Analysing your own photo runs in the local app (it needs the model weights).
+PPO agent decides where to fly next. Replay the recorded missions on the 101 locked test photos side by
+side (lawnmower, greedy rule and the learned agents, in three worlds) with the measured numbers next to
+them, watch the full pipeline on sample photos, or search a photo yourself and compare. Analysing your
+own photo runs in the local app (it needs the model weights).
 
 Dataset: HERIDAL (Božić-Štulić et al., IJCV 2019, CC BY 3.0).
 """
@@ -86,10 +90,44 @@ def play_data(main, pid: str) -> dict:
             "battery": {str(lv): float(level_battery(main.D.data, lv)) for lv in LEVELS}}
 
 
+def build_samples(M, out: Path, mode: str, levels) -> int:
+    """Copy the sample photos and precompute their analyses (upload pipeline) at every battery level."""
+    from webapp import inference
+
+    src = REPO / "webapp" / "samples"
+    files = sorted(f for f in src.glob("test_*.jpg") if f.stem in M.D.pos) if src.exists() else []
+    if not files:
+        dump([], out / "data" / "samples.json")
+        return 0
+    if not inference.ready():
+        raise SystemExit("sample photos found but no model weights in webapp/models: cannot precompute their analyses")
+    cache = src / "cache"
+    cache.mkdir(exist_ok=True)
+    (out / "samples").mkdir()
+    listing = []
+    for f in files:
+        shutil.copy2(f, out / "samples" / f.name)
+        for lv in levels:
+            c = cache / f"{f.stem}_{lv}_{mode}_{f.stat().st_size}.json"
+            if not c.exists():
+                t = time.time()
+                r = inference.analyze(f.read_bytes(), M.D, lv, full=(mode == "full"))
+                r.pop("jpeg")
+                c.write_text(json.dumps(r, separators=(",", ":")))
+                print(f"  analysed {f.stem} battery {lv} ({mode}) in {time.time() - t:.0f}s", flush=True)
+            r = json.loads(c.read_text())
+            dump({**r, "photo": f.stem, "url": f"samples/{f.name}"}, out / "data" / "samples" / f"{f.stem}_{lv}.json")
+        listing.append({**next(s for s in M.samples() if s["id"] == f.stem), "url": f"samples/{f.name}", "thumb": f"thumbs/{f.name}"})
+    dump(listing, out / "data" / "samples.json")
+    return len(files)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--repo", default=None, help="Hugging Face Space id, e.g. user/drone-sar-mission-control")
+    ap.add_argument("--sample-mode", choices=["full", "quick"], default="full",
+                    help="ensemble for the precomputed sample analyses (full = the test pipeline, ~20 s per analysis)")
     args = ap.parse_args()
     out = args.out
     if out.exists():
@@ -120,6 +158,7 @@ def main() -> None:
                 dump(r, out / "data" / "search" / f"{tag}.json")
                 n += 1
         dump(play_data(M, pid), out / "data" / "play" / f"{pid}.json")
+        dump(M.cell_maps(pid), out / "data" / "maps" / f"{pid}.json")
         if k % 20 == 0:
             print(f"  {k + 1}/{len(photos)} photos, {n} searches, {time.time() - t0:.0f}s", flush=True)
 
@@ -133,9 +172,10 @@ def main() -> None:
             from PIL import Image
 
             Image.fromarray(M.D.image(pid)).resize((512, 384), Image.BICUBIC).save(thumbs / f"{pid}.jpg", quality=90)
+    n_samples = build_samples(M, out, args.sample_mode, LEVELS)
     (out / "README.md").write_text(SPACE_README)
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
-    print(f"static site {out}: {size:.0f} MB, {n} searches, {len(photos)} play files, {time.time() - t0:.0f}s")
+    print(f"static site {out}: {size:.0f} MB, {n} searches, {len(photos)} play files, {n_samples} sample photos, {time.time() - t0:.0f}s")
 
     if args.repo:
         from huggingface_hub import HfApi
