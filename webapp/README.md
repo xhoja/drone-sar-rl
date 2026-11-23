@@ -1,14 +1,14 @@
 # Drone SAR Mission Control (web app)
 
-FastAPI backend + static pages (Tailwind, vanilla JS, Three.js). The backend runs the project's own search
+FastAPI backend + static pages (Tailwind, vanilla JS canvas/SVG, optional Three.js view). The backend runs the project's own search
 environment and agents (`src/sar`), so every route in the browser is a route the notebooks evaluated.
 
 | Page | What it does |
 |---|---|
 | `/` | Landing: the question, headline numbers, a 3D search playing in the background |
-| `/app#mission` | **Test missions**: pick one of the 101 locked test photos, a world (static / people move / altitude) and a battery; lawnmower, the best rule and the final agent of notebook 07 fly it side by side in 3D (belief = column height, finds = green beacons, false alarms = red) |
-| `/app#analyze` | **Your photo**: upload an aerial photo; the overview model and the cell detector run live (same pipeline as `scripts/score_test.py`), then the agents plan a flight. Shows detections, not "people found" (no labels on a new photo) |
-| `/app#play` | **Play**: you pick the cells; people stay hidden until found; at the end you are compared with the rule and the agent on the same photo |
+| `/app#mission` | **Test missions**: pick one of the 101 locked test photos, a world (static / people move / altitude) and a battery; lawnmower, the best rule and the final agent of notebook 07 fly it on three side-by-side 2D maps (belief heat, numbered route, green = found, red ✕ = false alarm; 3D view behind a toggle). Below: drone-camera crop of each look, people found vs. battery against the test-set mean curves, scoreboard, how typical the photo is, and how the overview model and detector did on it. Charts are interactive (crosshair tooltip, click to seek, legend toggles, hover links to the maps) |
+| `/app#analyze` | **Analyse a photo**: one click on a sample (8 locked-test photos) or upload your own; the overview model and the cell detector run live (same pipeline as `scripts/score_test.py`), then the agents plan a flight. Shows detections and a gallery of the cells where the detector fires, not "people found" (no labels on a new photo) |
+| `/app#play` | **You fly**: you pick the cells; people stay hidden until found; at the end you are compared with the rule and the agent on the same photo |
 | `/about` | Method, every metric (CV vs. test: ROC-AUC, AP, balanced accuracy, why plain accuracy misleads), search results, limitations |
 
 ## Run locally
@@ -35,12 +35,22 @@ averaging, about 5 s on a laptop CPU; on 40 test photos its prior correlates 0.9
 AUC 0.975 vs. 0.980). **Full ensemble** (checkbox): exactly the test pipeline of notebook 07 (7 + 5 models, 4-flip
 TTA), about 22 s. Check: the full overview on the 101 test overviews reproduces the committed test prior to 1e-5.
 
-Sharp 3D ground: `webapp/thumbs/<photo>.jpg` (1024x768 thumbnails of the test photos, made on Colab from the full
-photos; gitignored). Without them the 128x96 overview is used.
+Photos (gitignored, made on Colab by `ProjectNotebookRuns/webapp_photos.ipynb` from the HERIDAL zip on Drive, copy in
+Drive `results_sync/webapp_photos.zip`):
+
+- `webapp/thumbs/<photo>.jpg`: the 101 test photos at 1600x1200 (maps and drone-camera crops). Without them the
+  128x96 overview is used.
+- `webapp/samples/<photo>.jpg`: 8 test photos at 2000x1500 for the analyse demo (`/api/samples`). Locked-test photos
+  only: the models never saw them. At this size a cell is about 250 px, close to the detector's 256 px input.
 
 ## Numbers and deployment
 
 - `python scripts/webapp_metrics.py` recomputes `webapp/metrics.json` from committed results.
+- `python scripts/webapp_curves.py` (about 20 s) flies every strategy on all test photos through `/api/search` and
+  writes `webapp/curves.json` (mean share found vs. battery used, per world and battery); its final values reproduce
+  the notebook 07 table (checked in `tests/test_webapp.py`).
+- Strategy colours are checked with a colour-vision validator against the dark panel (lawnmower amber, greedy green,
+  scan-greedy blue, agent pink); names always sit next to the colour.
 ### Online version (static Space, free): https://huggingface.co/spaces/xhoja/drone-sar-mission-control
 
 ```bash
@@ -48,14 +58,15 @@ hf auth login                                                    # write token, 
 python scripts/build_static.py --out /tmp/sar_static --repo xhoja/drone-sar-mission-control
 ```
 
-`build_static.py` (about 16 s, 89 MB) turns the app into plain files that the free static Space can host:
+`build_static.py` (about 20 s, 138 MB; the first run also analyses the samples, about 10 min, cached in `webapp/samples/cache/`) turns the app into plain files that the free static Space can host:
 
 | Mode | Online | How |
 |---|---|---|
 | Test missions | yes | all 1,515 searches the page can ask for (101 photos × static / moving-people / altitude with 3 scan costs × batteries 16/24/32), recorded through the same `webapp.main.search` route, as `data/search/*.json` |
 | Play, static world | yes | `js/static-play.js`, a JavaScript port of `SearchEnv` (battery rule, detector outcomes, `BeliefModel.update`); `tests/test_static_play.py` checks it against the server's `/api/play` routes step by step |
 | Play, moving people | local only | people's walks come from numpy's random generator |
-| Your photo | local only | needs the 12 model weights (about 1 GB) |
+| Analyse: sample photos | yes | analysed at build time with the full ensemble at every battery (`data/samples/*.json`) |
+| Analyse: your own photo | local only | needs the 12 model weights (about 1 GB) |
 
 `js/static-api.js` (added to the pages only by the build) answers the pages' `/api/*` calls from these files, so
 the pages are the same as the local app's. The Space is a copy of the build, not of the repo: rerun the command

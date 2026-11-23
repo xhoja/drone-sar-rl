@@ -190,7 +190,7 @@ Every cross-validated comparison keeps its sign. PPO beats the lawnmower by 0.28
 
 **Live:** https://huggingface.co/spaces/xhoja/drone-sar-mission-control
 
-`webapp/` is a FastAPI app with a 3D front end (Three.js): replay the recorded searches on the 101 locked test photos (static, moving-people and altitude worlds), upload your own aerial photo and watch the overview model, the detector and the agent work on it, or search a photo yourself and compare with the rule and the agent. Run `uvicorn webapp.main:app --port 8001` from the repository root; details, weights and deployment in [`webapp/README.md`](webapp/README.md).
+`webapp/` is a FastAPI app: replay the recorded searches on the 101 locked test photos (static, moving-people and altitude worlds) on side-by-side mission maps with the measured numbers next to them (people found vs. battery against the test-set mean, scoreboard, per-photo model quality, drone-camera crops; 3D view optional), analyse a sample test photo or upload your own and watch the overview model, the detector and the agent work on it, or search a photo yourself and compare with the rule and the agent. Run `uvicorn webapp.main:app --port 8001` from the repository root; details, weights and deployment in [`webapp/README.md`](webapp/README.md).
 
 The online version is a free static Hugging Face Space (Docker Spaces need a paid plan): all 1,515 test missions the app can show were recorded by the real agents and saved as JSON, and play in the static world runs in the browser (a JavaScript port of the environment, tested step by step against the Python one). Uploading your own photo and playing the moving-people world need the Python server, so they run in the local app only.
 
