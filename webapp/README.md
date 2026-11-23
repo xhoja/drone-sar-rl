@@ -18,6 +18,16 @@ pip install -r webapp/requirements.txt      # or the repo's requirements.txt + f
 uvicorn webapp.main:app --port 8001         # from the repository root, then open http://localhost:8001
 ```
 
+## Live demo (offline)
+
+```bash
+bash scripts/demo.sh        # checks weights / photos / samples, starts the server, opens http://localhost:8001/app
+```
+
+No internet needed: Tailwind (3.4.5 Play CDN build), Three.js r128 + OrbitControls and the Inter / JetBrains Mono
+fonts (latin subsets, SIL OFL) are vendored in `webapp/static/vendor/`. The local app is the complete version
+(own-photo upload, moving-people play); the static Space is a subset and needs to be public to load its files.
+
 ## Upload mode: model weights (not in git)
 
 Copy the checkpoints from Google Drive (`MyDrive/drone-sar-rl/checkpoints/`):
