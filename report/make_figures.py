@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import matplotlib
+import matplotlib.ticker  # noqa: F401
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -99,7 +100,30 @@ def fig_learning_gain():
     fig.tight_layout(); fig.savefig(OUT / "learning_gain.pdf", bbox_inches="tight"); plt.close(fig)
 
 
+def fig_agreement():
+    """Share of the agent's decisions that differ from greedy-posterior in the same state (results/agreement,
+    scripts/greedy_agreement.py): held-out seed-0 agents, folds 1-4 (CV) and the test fold, batteries 16/24/32."""
+    S = json.loads((R / "agreement" / "summary.json").read_text())
+    rows = [("PPO\n(static)", "static|PPO", C["ppo"]), ("PPO-FA\n(people move)", "moving|PPO-FA", C["fa"]),
+            ("distilled+PPO\n(people move)", "moving|distilled+PPO", C["blue"])]
+    fig, ax = plt.subplots(figsize=(3.1, 2.3))
+    x = np.arange(len(rows))
+    for j, split in enumerate(["cv", "test"]):
+        v = [1 - S[f"{k}|{split}"]["step_agreement"] for _, k, _ in rows]
+        bars = ax.bar(x + (j - 0.5) * 0.38, v, 0.38, color=[c for *_, c in rows], alpha=1.0 if split == "cv" else 0.45,
+                      label="cross-validation" if split == "cv" else "test")
+        for b, val in zip(bars, v):
+            ax.text(b.get_x() + b.get_width() / 2, val + 0.01, f"{val:.0%}", ha="center", fontsize=6.5)
+    ax.set_xticks(x, [r[0] for r in rows], fontsize=7)
+    ax.set_ylabel("decisions that differ\nfrom greedy")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    ax.set_ylim(0, 0.6)
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout(); fig.savefig(OUT / "agreement.pdf", bbox_inches="tight"); plt.close(fig)
+
+
 if __name__ == "__main__":
     fig_training()
     fig_learning_gain()
+    fig_agreement()
     print("written:", sorted(p.name for p in OUT.glob("*.pdf")))

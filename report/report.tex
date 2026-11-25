@@ -115,7 +115,7 @@ Detector, ResNet-18 & AP & \B{0.754} & \B{0.795} & \B{0.861} \\
 \label{fig:training}
 \end{figure}
 
-\B{Search: learned and greedy beat the lawnmower, and tie each other} (Table~\ref{tab:search}, Figure~\ref{fig:test}). In cross-validation, PPO finds 0.825 / 0.900 / 0.916 of people at the three batteries, against 0.262 / 0.451 / 0.661 for the lawnmower; greedy-distance reaches 0.834 / 0.900 / 0.921. No difference between PPO, REINFORCE and the greedy rules survives Holm correction; PPO makes greedy-posterior's choices on about 790 of 817 photos. The train/held-out gap is 0.005 and the seed spread at most 0.002, so this is not overfitting but a ceiling: the oracle is only 0.03--0.11 ahead. Removing the belief map or adding raw overview pixels changes nothing. The test set reproduces every comparison: PPO beats the lawnmower by 0.28--0.71 (Holm $p<10^{-4}$) and ties the greedy rules.
+\B{Search: learned and greedy beat the lawnmower, and tie each other} (Table~\ref{tab:search}, Figure~\ref{fig:test}). In cross-validation, PPO finds 0.825 / 0.900 / 0.916 of people at the three batteries, against 0.262 / 0.451 / 0.661 for the lawnmower; greedy-distance reaches 0.834 / 0.900 / 0.921. No difference between PPO, REINFORCE and the greedy rules survives Holm correction. Asked what greedy-posterior would do in the agent's own states, PPO picks the same cell in 99\,\% of decisions (96\,\% on test): the learned agent \emph{is} greedy here (Figure~\ref{fig:gain}, right). The train/held-out gap is 0.005 and the seed spread at most 0.002, so this is not overfitting but a ceiling: the oracle is only 0.03--0.11 ahead. Removing the belief map or adding raw overview pixels changes nothing. The test set reproduces every comparison: PPO beats the lawnmower by 0.28--0.71 (Holm $p<10^{-4}$) and ties the greedy rules.
 
 \begin{table}[t]
 \centering\footnotesize\setlength{\tabcolsep}{4.5pt}
@@ -150,17 +150,18 @@ Distilled + PPO & \B{0.724} / \B{0.800} / \B{0.814} & 0.732 / 0.760 / 0.801 & \B
 \label{fig:test}
 \end{figure}
 
-\B{When does learning pay off?} Figure~\ref{fig:gain} summarises the extensions. A larger area and a time-critical reward do not hurt greedy (PPO ties, or is 0.006 behind). The altitude action is a clean negative: a block scan is informative (block AP 0.75 vs.\ 0.61 for the prior alone), but at every hover cost the battery is better spent on low visits; PPO-scan repairs a badly tuned scan rule by scanning less and, at the highest cost, learns not to scan at all. The ensemble's spread carries no ranking information and the agent ignores it. \B{Moving people} is the one case where learning wins. PPO first beat the rules by 6--8 points, but I traced most of that to a flaw in the rules' belief: a cell where the detector fired stayed attractive, so greedy kept flying back to found people and false alarms. With that fixed for every strategy (``found-aware'' belief), greedy reaches 0.769 at battery 24, movement-aware rollout and MCTS only tie it at 50--200$\times$ the decision time, while PPO-FA beats it by +0.009 to +0.023 and distilled + PPO by up to +0.032 (Holm-significant). On the 101 test photos PPO-FA is again ahead (+0.012 / +0.023 / +0.030, bootstrap interval above zero at batteries 24 and 32), but not significant after Holm correction over 33 comparisons (best $p = 0.17$).
+\B{When does learning pay off?} Figure~\ref{fig:gain} summarises the extensions. A larger area and a time-critical reward do not hurt greedy (PPO ties, or is 0.006 behind). The altitude action is a clean negative: a block scan is informative (block AP 0.75 vs.\ 0.61 for the prior alone), but at every hover cost the battery is better spent on low visits; PPO-scan repairs a badly tuned scan rule by scanning less and, at the highest cost, learns not to scan at all. The ensemble's spread carries no ranking information and the agent ignores it. \B{Moving people} is the one case where learning wins. PPO first beat the rules by 6--8 points, but I traced most of that to a flaw in the rules' belief: a cell where the detector fired stayed attractive, so greedy kept flying back to found people and false alarms. With that fixed for every strategy (``found-aware'' belief), greedy reaches 0.769 at battery 24, movement-aware rollout and MCTS only tie it at 50--200$\times$ the decision time, while PPO-FA beats it by +0.009 to +0.023 and distilled + PPO by up to +0.032 (Holm-significant). On the 101 test photos PPO-FA is again ahead (+0.012 / +0.023 / +0.030, bootstrap interval above zero at batteries 24 and 32), but not significant after Holm correction over 33 comparisons (best $p = 0.17$). Here the agents stop being greedy: PPO-FA overrides greedy in 24\,\% of decisions (29\,\% on test) and distilled + PPO in about half, mostly mid-flight and sometimes to revisit a cell a person may have walked into; these overrides carry the whole gain.
 
 \begin{figure}[t]
 \centering
-\begin{minipage}[t]{0.47\linewidth}\vspace{0pt}
+\begin{minipage}[b]{0.52\linewidth}\centering
 \includegraphics[width=\linewidth]{figures/learning_gain.pdf}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.5\linewidth}\vspace{4pt}
-\caption{Learned agent minus the best hand-written rule, battery 24. Upper bars: cross-validation (outlined = significant after Holm); lower, lighter bars: the locked test set where the agent was retrained. Only the moving-people world gives a lasting gain; the large gain over the \emph{flawed} rule disappears once the rule's belief is fixed.}
-\label{fig:gain}
+\begin{minipage}[b]{0.45\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/agreement.pdf}
 \end{minipage}
+\caption{\B{Left:} learned agent minus the best hand-written rule, battery 24. Upper bars: cross-validation (outlined = significant after Holm); lower, lighter bars: the locked test set. Only the moving-people world gives a lasting gain; the large gain over the \emph{flawed} rule disappears once the rule's belief is fixed. \B{Right:} share of the agent's decisions that differ from greedy-posterior in the same state (held-out agents, batteries 16/24/32). The static agent is greedy; agents in the moving world override it often.}
+\label{fig:gain}
 \end{figure}
 
 \section{Error analysis}
