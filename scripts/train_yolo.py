@@ -198,7 +198,12 @@ def cmd_collect(args):
     logit = lambda p: np.log(p / (1 - p))  # noqa: E731
     oof = np.full(y25.shape, np.nan, np.float32)
     folds = []
-    for k in range(K):
+    done = [k for k in range(K) if (work / f"fold{k}_preds.npz").exists()]
+    if not done:
+        raise SystemExit(f"no fold predictions in {work}: run `fold --k <k>` first")
+    if len(done) < K:
+        print(f"PARTIAL RUN: outer folds {done} only (exploratory; the CNN is compared on the same folds)")
+    for k in done:
         inner = (k + 1) % K
         pr = load_preds(work / f"fold{k}_preds.npz")
         sc = {a.image_id: Y.cell_scores(*pr[a.image_id], a.width, a.height) for a in anns if a.image_id in pr}
@@ -220,19 +225,25 @@ def cmd_collect(args):
                       "f1_at_thr": 2 * prec * rec / max(prec + rec, 1e-9), "fpr_at_thr": fp / max(int((~yb).sum()), 1),
                       **{f"search_{a}": v for a, v in sm.items()}})
         print(f"  fold {k}: box AP50 {box_ap:.3f}  cell AP {folds[-1]['ap']:.3f}  recall@5%FPR {rec:.3f}  precision {prec:.3f}")
-    platt = [fit_platt(oof[fold != f], y25[fold != f]) for f in range(K)]
+    have = np.isin(fold, done)  # photos with out-of-fold scores
     cal = oof.copy()
-    for f in range(K):
-        cal[fold == f] = platt[f][0] * oof[fold == f] + platt[f][1]
+    if len(done) > 1:  # cross-fitted Platt: each fold calibrated on the other scored folds
+        platt = {f: fit_platt(oof[have & (fold != f)], y25[have & (fold != f)]) for f in done}
+        for f in done:
+            cal[fold == f] = platt[f][0] * oof[fold == f] + platt[f][1]
+    else:  # one fold: nothing to cross-fit on, leave uncalibrated
+        platt = {}
     keys = ["box_ap50", "ap", "roc_auc", "recall_at_thr", "precision_at_thr", "f1_at_thr", "fpr_at_thr",
             "search_within_image_auc", "search_recall_at_8", "search_pooled_auc"]
     summary = {a: [float(np.mean([f[a] for f in folds])), float(np.std([f[a] for f in folds]))] for a in keys}
     res = {"tag": args.tag, "model": args.model, "imgsz": args.imgsz, "evaluation_target": "overlap25 > 0",
            "tiling": {"tile": Y.TILE, "train_stride": Y.TILE, "predict_stride": Y.TILE // 2},
+           "outer_folds": done, "partial": len(done) < K,
            "mean_std_over_folds": summary,
-           "pooled_oof": {"ap": float(average_precision_score(y25.ravel() > 0, oof.ravel()))},
-           "calibration": {"method": "cross-fitted Platt scaling", "platt_a_b_per_fold": platt,
-                           "ece_before": M.ece(sigmoid(oof), y25), "ece_after": M.ece(sigmoid(cal), y25)},
+           "pooled_oof": {"ap": float(average_precision_score(y25[have].ravel() > 0, oof[have].ravel()))},
+           "calibration": {"method": "cross-fitted Platt scaling" if platt else "none (single fold)",
+                           "platt_a_b_per_fold": {str(f): v for f, v in platt.items()},
+                           "ece_before": M.ece(sigmoid(oof[have]), y25[have]), "ece_after": M.ece(sigmoid(cal[have]), y25[have])},
            "folds": folds}
     out = args.out / args.tag
     out.mkdir(parents=True, exist_ok=True)
@@ -247,7 +258,7 @@ def cmd_collect(args):
              "ap_mean": s["ap"][0], "ap_std": s["ap"][1], "recall_at_5fpr_mean": s["recall_at_thr"][0],
              "precision_at_5fpr_mean": s["precision_at_thr"][0], "within_auc_mean": s["search_within_image_auc"][0],
              "box_ap50_mean": s["box_ap50"][0], "ece_after": res["calibration"]["ece_after"]})
-    print(f"\n[{args.tag}] mean ± std over 5 outer folds")
+    print(f"\n[{args.tag}] mean ± std over outer folds {done}")
     for a in keys:
         print(f"  {a:26s} {s[a][0]:.3f} ± {s[a][1]:.3f}")
     print(f"wrote {out}")

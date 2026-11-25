@@ -19,6 +19,7 @@ from __future__ import annotations
 import io
 import json
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -27,6 +28,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 MODELS = HERE / "models"
 _CACHE: dict = {}
+_LOCK = threading.Lock()  # the startup warm-up thread and a first request may both ask for the weights
 
 
 def _files():
@@ -39,8 +41,21 @@ def ready() -> bool:
 
 
 def _load():
-    if _CACHE:
-        return _CACHE
+    with _LOCK:
+        return _CACHE if _CACHE else _load_locked()
+
+
+def warm_up(D) -> float:
+    """Load all weights (~1 GB) and the static-world agent once, so the first upload does not pay for it."""
+    t = time.time()
+    if ready():
+        _load()
+        _test_meta(D)
+    D._policy(D.run_dir("base", 5)[0])
+    return time.time() - t
+
+
+def _load_locked():
     import torch
 
     from sar.detector import DetectorConfig, make_model

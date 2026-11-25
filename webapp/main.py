@@ -53,6 +53,24 @@ SESSIONS: dict[str, dict] = {}  # play sessions and uploaded photos, kept in mem
 SESSION_TTL = 3600
 
 
+@app.on_event("startup")
+def _warm_up_models():
+    """Load the CNN weights and the agent in the background while the first page renders."""
+    import threading
+
+    def run():
+        try:
+            from webapp import inference
+        except ImportError:
+            import inference  # type: ignore
+        try:
+            print(f"models warm in {inference.warm_up(D):.1f}s", flush=True)
+        except Exception as e:  # never block the app on a missing or broken checkpoint
+            print(f"model warm-up skipped: {e}", flush=True)
+
+    threading.Thread(target=run, daemon=True, name="warm-up").start()
+
+
 # ---- helpers ---------------------------------------------------------------------------------------
 def _sig(z):
     return 1.0 / (1.0 + np.exp(-np.asarray(z, np.float64)))
@@ -151,6 +169,22 @@ def samples():
         out.append({"id": f.stem, "people": D.n_people(f.stem), "width": w, "height": h,
                     "url": f"/samples/{f.name}", "thumb": f"/api/photo/{f.stem}/image"})
     return out
+
+
+@app.get("/api/samples/{sid}/analysis")
+def sample_analysis(sid: str, level: int = 24, full: bool = False):
+    """Precomputed analysis of a sample photo (written by scripts/build_static.py with the same pipeline as
+    /api/analyze). Prefers the requested ensemble but serves the full one for a quick request: same photo,
+    better numbers, no wait. 404 when nothing is cached, and the page then runs the live analysis."""
+    f = SAMPLES / f"{sid}.jpg"
+    if not sid.startswith("test_") or not f.exists() or level not in LEVELS:
+        raise HTTPException(404, "no such sample")
+    size = f.stat().st_size
+    for mode in (["full"] if full else ["quick", "full"]):
+        c = SAMPLES / "cache" / f"{sid}_{level}_{mode}_{size}.json"
+        if c.exists():
+            return {**json.loads(c.read_text()), "photo": sid, "url": f"/samples/{f.name}", "precomputed": True}
+    raise HTTPException(404, "not precomputed")
 
 
 @app.get("/api/photo/{pid}/image")

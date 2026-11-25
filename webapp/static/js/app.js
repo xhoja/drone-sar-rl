@@ -245,6 +245,10 @@
       catch (e) { toast(e.message, 4000); }
       return;
     }
+    if (sampleFile) {  // local server: serve the cached analysis of a sample when there is one (instant)
+      try { const r = await api(`/api/samples/${sampleFile.id}/analysis?level=${level}&full=${full}`); showAnalysis(r, `Sample ${sampleFile.id.replace("test_", "")}`); return; }
+      catch (e) { /* not cached: analyse live below */ }
+    }
     let f = file, label = file ? file.name : "";
     if (sampleFile) { f = await (await fetch(sampleFile.url)).blob(); label = `Sample ${sampleFile.id.replace("test_", "")}`; }
     if (!f) return;
