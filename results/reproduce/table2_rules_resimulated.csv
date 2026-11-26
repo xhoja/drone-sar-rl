@@ -1,0 +1,55 @@
+world,strategy,part,level,computed,report,status
+static,Lawnmower,cv,16,0.2624,0.262,PASS
+static,Lawnmower,cv,24,0.4510,0.451,PASS
+static,Lawnmower,cv,32,0.6612,0.661,PASS
+static,Lawnmower,test_clean,16,0.3627,0.363,PASS
+static,Lawnmower,test_clean,24,0.5691,0.569,PASS
+static,Lawnmower,test_clean,32,0.7849,0.785,PASS
+static,Lawnmower,test_full,16,0.2015,0.202,PASS
+static,Lawnmower,test_full,24,0.4309,0.431,PASS
+static,Lawnmower,test_full,32,0.6666,0.667,PASS
+static,Greedy-distance,cv,16,0.8344,0.834,PASS
+static,Greedy-distance,cv,24,0.9004,0.9,PASS
+static,Greedy-distance,cv,32,0.9214,0.921,PASS
+static,Greedy-distance,test_clean,16,0.8361,0.836,PASS
+static,Greedy-distance,test_clean,24,0.8905,0.89,PASS
+static,Greedy-distance,test_clean,32,0.8974,0.897,PASS
+static,Greedy-distance,test_full,16,0.9235,0.923,PASS
+static,Greedy-distance,test_full,24,0.9557,0.956,PASS
+static,Greedy-distance,test_full,32,0.9575,0.957,PASS
+static,Greedy-posterior,cv,16,0.8259,0.826,PASS
+static,Greedy-posterior,cv,24,0.9006,0.901,PASS
+static,Greedy-posterior,cv,32,0.9182,0.918,PASS
+static,Greedy-posterior,test_clean,16,0.8231,0.823,PASS
+static,Greedy-posterior,test_clean,24,0.8796,0.88,PASS
+static,Greedy-posterior,test_clean,32,0.8979,0.898,PASS
+static,Greedy-posterior,test_full,16,0.9078,0.908,PASS
+static,Greedy-posterior,test_full,24,0.9367,0.937,PASS
+static,Greedy-posterior,test_full,32,0.9443,0.944,PASS
+static,Rollout planner,cv,16,0.8412,0.841,PASS
+static,Rollout planner,cv,24,0.9031,0.903,PASS
+static,Rollout planner,cv,32,0.9155,0.915,PASS
+static,Rollout planner,test_clean,16,0.8235,0.823,PASS
+static,Rollout planner,test_clean,24,0.8951,0.895,PASS
+static,Rollout planner,test_clean,32,0.8985,0.898,PASS
+static,Rollout planner,test_full,16,0.9227,0.923,PASS
+static,Rollout planner,test_full,24,0.9529,0.953,PASS
+static,Rollout planner,test_full,32,0.9471,0.947,PASS
+static,Oracle,cv,16,0.9383,0.938,PASS
+static,Oracle,cv,24,0.9469,0.947,PASS
+static,Oracle,cv,32,0.9471,0.947,PASS
+static,Oracle,test_clean,16,0.9088,0.909,PASS
+static,Oracle,test_clean,24,0.9173,0.917,PASS
+static,Oracle,test_clean,32,0.9173,0.917,PASS
+static,Oracle,test_full,16,0.9600,0.96,PASS
+static,Oracle,test_full,24,0.9639,0.964,PASS
+static,Oracle,test_full,32,0.9639,0.964,PASS
+moving,Greedy-posterior,cv,16,0.7134,0.713,PASS
+moving,Greedy-posterior,cv,24,0.7690,0.769,PASS
+moving,Greedy-posterior,cv,32,0.7817,0.782,PASS
+moving,Greedy-posterior,test_clean,16,0.7130,0.713,PASS
+moving,Greedy-posterior,test_clean,24,0.7706,0.771,PASS
+moving,Greedy-posterior,test_clean,32,0.7761,0.776,PASS
+moving,Greedy-posterior,test_full,16,0.8041,0.804,PASS
+moving,Greedy-posterior,test_full,24,0.8444,0.844,PASS
+moving,Greedy-posterior,test_full,32,0.8559,0.856,PASS

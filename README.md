@@ -224,6 +224,21 @@ The HERIDAL test photos are a lockbox, opened once by `07_final_test`; the de-du
 
 ## Reproduce
 
+**Check the results in ~5 minutes (CPU, no dataset, no GPU, no Drive):**
+```bash
+pip install -r requirements.txt
+python scripts/reproduce.py                     # tables + rules + agents + analyses
+python scripts/reproduce.py weights             # fetch the 329 weight files (1.15 GB) from Hugging Face, verify SHA-256
+```
+| Stage | What it checks | Result | Time |
+|---|---|---|---|
+| `tables` | rebuilds the report's search table (Table 2) from the committed episode logs, compares with `report.tex` | 90/90 numbers | 10 s |
+| `rules` | re-simulates lawnmower, greedy, rollout and oracle (static + moving world, CV + test) from the episode files | 54/54 numbers | 25 s |
+| `agents` | loads all 69 saved agents behind Table 2 (PPO, REINFORCE, PPO-FA, distilled + PPO; all folds and seeds) and replays their evaluation | 69/69 identical, episode by episode | 45 s |
+| `analyses` | re-runs equivalence, greedy agreement, motion sweep, threshold study, test intervals, report figures | 6/6 tables identical | 2.5 min |
+
+Weights live in the Hugging Face model repo [`xhoja/drone-sar-weights`](https://huggingface.co/xhoja/drone-sar-weights) (private for now; `hf auth login` with access needed), mirrored to their repo paths; `weights/MANIFEST.sha256` lists every file. The overview prior is a 15-model ensemble, of which 8 checkpoints were not saved (`ov25_cnx_s1` folds 2–4, `ov25_cnx_s2` folds 0–4). Their out-of-fold predictions are in the episode files, so CV is unaffected; only the test prior averages the 7 saved models. Retraining and perception scoring need the HERIDAL photos (below).
+
 **Colab:** open a notebook from the GitHub tab (*File → Open notebook → GitHub*) and *Run all*. One-time prerequisites (read-only GitHub token as the Colab secret `GH_TOKEN`) are described at the top of `00_colab_setup`. The HERIDAL zip is cached on Google Drive.
 
 **Local (CPU):**
@@ -250,10 +265,11 @@ src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview
 scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · build_blocks
                 test_overlap · train_overview · predict_overview_oof · build_uncertainty · train_detector
                 detector_overfit · equivalence (TOST) · test_ci (bootstrap) · threshold_study (pooled threshold) · train_yolo · build_episodes · run_baselines · train_rl · run_planners · distill · findability_features
-                score_test (lockbox scoring)
+                score_test (lockbox scoring) · reproduce (one-command check of every search result)
 notebooks/      executed notebooks, one per stage
 data/processed/ folds.json, splits.json, test_clean.json, episodes.npz, episodes_ov2.npz (committed); overviews, patches, cells.csv (regenerable)
 results/        metrics JSON/CSV per stage and runs.csv     figures/   generated figures per stage
+weights/        MANIFEST.sha256 + Hugging Face model card
 tests/          pytest suite                   archive/   superseded week-1 versions (see archive/README.md)
 ```
 

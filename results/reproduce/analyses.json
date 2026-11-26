@@ -1,0 +1,32 @@
+[
+ {
+  "command": "scripts/equivalence.py",
+  "status": "PASS",
+  "differences": {}
+ },
+ {
+  "command": "scripts/greedy_agreement.py",
+  "status": "PASS",
+  "differences": {}
+ },
+ {
+  "command": "scripts/motion_sweep.py summarize",
+  "status": "PASS",
+  "differences": {}
+ },
+ {
+  "command": "scripts/threshold_study.py",
+  "status": "PASS",
+  "differences": {}
+ },
+ {
+  "command": "scripts/test_ci.py",
+  "status": "PASS",
+  "differences": {}
+ },
+ {
+  "command": "report/make_figures.py",
+  "status": "PASS",
+  "differences": {}
+ }
+]
