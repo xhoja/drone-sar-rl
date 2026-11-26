@@ -1,6 +1,6 @@
 # PLAN: Can a Drone Learn Where to Look? Deep RL for Drone Search-and-Rescue
 
-*Last updated: 2026-11-09. Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
+*Last updated: 2026-11-26 (all experiments done; report and slides drafted; see §10). Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
 
 Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
 
@@ -54,8 +54,13 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | **v3 scope** | The null result becomes the question: *when does learning beat hand-written search and planning?* Extensions A (harder worlds), B (planner ladder + distillation), C (altitude action), D (findability), E (uncertainty channel), G (demo). See §7b | 2026-11-12 |
 | Found-aware belief; `06c` ladder | 06b's A3 gain came from the rules' belief keeping resolved cells (found people, false alarms) high. With `found_aware=True` greedy-posterior beats PPO (.769 vs .740 at battery 24). `06c` runs on that corrected world: greedy, movement-aware rollout, MCTS 64/256/1024 (settings on fold 0), PPO-FA, distilled teacher (BC + DAgger, teacher ≤ 15 ms/decision) and distilled + PPO; all 817 photos of folds 1–4 | 2026-11-17 |
 | `06c` result | Like-for-like (found-aware belief for all), movement-aware rollout and MCTS-64/256/1024 tie corrected greedy (Holm p = 1) at 2.7–56 ms per decision; PPO-FA beats it (+.009/+.012/+.023, sig.); distilled MCTS ties its teacher; distilled + PPO best (.724/.800/.814), n.s. vs PPO-FA. Planners dropped; PPO-FA and distilled + PPO go to `07` as A3 agents | 2026-11-17 |
+| Lockbox run (`07`) | Test opened once for every agent; test prior = 7 of 15 overview models (8 checkpoints not saved). Static: learned ≈ greedy ≈ 2× lawnmower; moving: PPO-FA ahead, n.s. after Holm (best p = 0.17) | 2026-11-19 |
+| Greedy agreement | Static PPO picks greedy-posterior's cell in 99 % of decisions (96 % test); moving agents override it in 24–50 %, and the overrides carry the gain | 2026-11-25 |
+| YOLO (`04`) | Tiled YOLO11s, fold 0 only, exploratory (after the lockbox): cell AP .793 vs .832 for the ResNet-18, same within-photo ranking; detector choice holds | 2026-11-26 |
+| Post-review checks | TOST equivalence (±0.01), test bootstrap intervals, motion-rate sweep (inverted U: gain only at slow movement 0.025–0.05), false-alarm audit (precision ≥ .69), pooled threshold (gaps move ≤ .005); fair-chance PPO skipped (existing runs answer it) | 2026-11-26 |
+| Reproducibility | `scripts/reproduce.py`: Table 2 (90 numbers), rules (54), 69 saved agents and 6 analysis scripts all reproduce; 329 weight files in the HF model repo `xhoja/drone-sar-weights` (private) | 2026-11-26 |
 
-**Pending:** YOLO (`04`) run or not (Drive space, T4 time).
+**Pending:** nothing experimental. Optional: SARD external validation (1–2 days). The web app is an optional extra and runs locally.
 
 ---
 
@@ -252,10 +257,12 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] G: `09` Gradio demo + GIFs (19 Nov; GIFs on full photos via Colab, app in demo/app.py)
 
 ### Week of 30 Nov–6 Dec: report and slides
-- [ ] Report, 4–6 pages PDF: method, experiments, results, discussion, limitations
-- [ ] Slides for 10 minutes; Colab links set to "anyone with the link can view"
+- [x] Report, 6 pages PDF + appendix figure (`report/report.pdf`, done ahead of schedule, 25–26 Nov)
+- [x] Slides with speaker notes (22 slides incl. backups)
+- [x] Post-review checks and one-command reproducibility (26 Nov, see §0)
+- [ ] Canva pass, re-export `.pptx`, commit
 
-### 7–10 Dec: buffer, rehearse twice, present on Thu 10 Dec
+### 7–10 Dec: buffer, rehearse twice, test `bash scripts/demo.sh` offline, present on Thu 10 Dec
 
 ---
 
