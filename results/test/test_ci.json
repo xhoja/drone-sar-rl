@@ -1,0 +1,80 @@
+{
+ "method": "photo-level bootstrap, 2000 resamples, percentile 95% CI",
+ "seed": 0,
+ "clean": {
+  "n_photos": 26,
+  "overview_within_image_auc": {
+   "value": 0.9519,
+   "ci95": [
+    0.9247,
+    0.9761
+   ]
+  },
+  "overview_recall_at_8": {
+   "value": 0.8557,
+   "ci95": [
+    0.7752,
+    0.9261
+   ]
+  },
+  "overview_found_at_8": {
+   "value": 0.75,
+   "ci95": [
+    0.639,
+    0.8742
+   ]
+  },
+  "detector_ap": {
+   "value": 0.7947,
+   "ci95": [
+    0.6646,
+    0.912
+   ]
+  },
+  "detector_roc_auc": {
+   "value": 0.9143,
+   "ci95": [
+    0.8586,
+    0.9693
+   ]
+  }
+ },
+ "all": {
+  "n_photos": 101,
+  "overview_within_image_auc": {
+   "value": 0.9725,
+   "ci95": [
+    0.9599,
+    0.9836
+   ]
+  },
+  "overview_recall_at_8": {
+   "value": 0.9287,
+   "ci95": [
+    0.8924,
+    0.9609
+   ]
+  },
+  "overview_found_at_8": {
+   "value": 0.8464,
+   "ci95": [
+    0.7764,
+    0.9171
+   ]
+  },
+  "detector_ap": {
+   "value": 0.8611,
+   "ci95": [
+    0.8034,
+    0.9141
+   ]
+  },
+  "detector_roc_auc": {
+   "value": 0.951,
+   "ci95": [
+    0.9178,
+    0.9787
+   ]
+  }
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "method": "paired t-based TOST on per-photo share found (agent = mean of 3 seeds); equivalent iff the 90% CI of the mean difference lies inside +-delta",
+ "delta": 0.01,
+ "alpha": 0.05,
+ "agent_cv_runs": 12,
+ "agent_test_runs": 3,
+ "by_split": {
+  "cv": {
+   "equivalent": 5,
+   "of": 9,
+   "largest_min_margin": 0.0269
+  },
+  "test_clean": {
+   "equivalent": 2,
+   "of": 9,
+   "largest_min_margin": 0.0615
+  },
+  "test_full": {
+   "equivalent": 4,
+   "of": 9,
+   "largest_min_margin": 0.0363
+  }
+ }
+}

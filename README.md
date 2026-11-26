@@ -249,7 +249,7 @@ src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview
                 worlds.py (photo mosaics) · metrics.py · registry.py · recover.py
 scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · build_blocks
                 test_overlap · train_overview · predict_overview_oof · build_uncertainty · train_detector
-                detector_overfit · train_yolo · build_episodes · run_baselines · train_rl · run_planners · distill · findability_features
+                detector_overfit · equivalence (TOST) · test_ci (bootstrap) · train_yolo · build_episodes · run_baselines · train_rl · run_planners · distill · findability_features
                 score_test (lockbox scoring)
 notebooks/      executed notebooks, one per stage
 data/processed/ folds.json, splits.json, test_clean.json, episodes.npz, episodes_ov2.npz (committed); overviews, patches, cells.csv (regenerable)
