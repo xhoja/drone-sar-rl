@@ -1,0 +1,28 @@
+{
+ "audited": 50,
+ "of_false_alarms": 144,
+ "labels": {
+  "object": 21,
+  "person": 13,
+  "unclear": 12,
+  "partial": 4
+ },
+ "precision_measured": 0.660377358490566,
+ "precision_if_unlabelled_people_count": 0.6910377358490566,
+ "precision_if_people_and_partials_count": 0.7004716981132075,
+ "note": "lower bound on the correction: only the top audited false alarms were checked; unclear tiles count as false alarms",
+ "by_labelled_neighbour": {
+  "false": {
+   "object": 11,
+   "partial": 0,
+   "person": 5,
+   "unclear": 5
+  },
+  "true": {
+   "object": 10,
+   "partial": 4,
+   "person": 8,
+   "unclear": 7
+  }
+ }
+}

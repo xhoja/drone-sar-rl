@@ -36,7 +36,7 @@ def _job(spec):
     data = EpisodeData.load(spec["episodes"])
     f = spec["fold"]
     env = SearchEnv(data, battery=1.0, belief=BeliefModel.fit(data.cell_people[data.fold != f]), seed=f,
-                    **WORLDS[spec["world"]])
+                    **spec.get("env", WORLDS[spec["world"]]))
     pol = Timed(make_planner(spec["planner"], seed=f))
     idx = np.flatnonzero((data.fold == f) & (data.n_people > 0))
     if spec.get("limit"):
@@ -66,12 +66,18 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--limit", type=int, default=None, help="harness only: photos per fold")
     ap.add_argument("--tag", default=None, help="output sub-folder (default: the world)")
+    ap.add_argument("--move-rate", type=float, default=None,
+                    help="override the world's move rate (motion-rate sweep); keeps its other settings")
     ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes_ov2.npz")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "planners")
     args = ap.parse_args()
     out = args.out / (args.tag or args.world)
     out.mkdir(parents=True, exist_ok=True)
     from sar.planners import make_planner
+
+    env_kw = dict(WORLDS[args.world])
+    if args.move_rate is not None:
+        env_kw["move_rate"] = args.move_rate
 
     specs, todo = [], {}
     for p in args.planners:
@@ -82,7 +88,7 @@ def main() -> None:
             continue
         todo[name] = f
         specs += [{"world": args.world, "planner": p, "fold": k, "levels": args.levels, "episodes": str(args.episodes),
-                   "name": name, "limit": args.limit} for k in args.folds]
+                   "name": name, "limit": args.limit, "env": env_kw} for k in args.folds]
     print(f"[{out.name}] {len(todo)} planners x {len(args.folds)} folds, {args.jobs} at a time", flush=True)
     t0, parts = time.time(), {n: [] for n in todo}
     if specs:
