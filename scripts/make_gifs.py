@@ -103,7 +103,7 @@ def main() -> None:
         frames, _ = record(su.env, su.agent, su.index)
         panels.append((su.agent_label, COL["ppo"], frames))
         img = demo.image(image_id, args.photos_root)
-        where = "test photo, final agent of 07" if args.split == "test" else f"held-out fold {su.fold}"
+        where = "locked test photo, final agent" if args.split == "test" else f"held-out fold {su.fold}"
         tag = "id" if args.ids else args.pick
         out = args.out / f"{args.scene}_{args.split}_{tag}_{image_id}.gif"
         title = f"{image_id}  ·  {world}  ·  battery {LEVEL} ({where})"
