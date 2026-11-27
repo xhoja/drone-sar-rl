@@ -1,6 +1,6 @@
 # PLAN: Can a Drone Learn Where to Look? Deep RL for Drone Search-and-Rescue
 
-*Last updated: 2026-11-26 (all experiments done; report and slides drafted; see §10). Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
+*Last updated: 2026-11-27 (all experiments done, SARD added; report and slides drafted; see §10). Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
 
 Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
 
@@ -59,8 +59,9 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | YOLO (`04`) | Tiled YOLO11s, fold 0 only, exploratory (after the lockbox): cell AP .793 vs .832 for the ResNet-18, same within-photo ranking; detector choice holds | 2026-11-26 |
 | Post-review checks | TOST equivalence (±0.01), test bootstrap intervals, motion-rate sweep (inverted U: gain only at slow movement 0.025–0.05), false-alarm audit (precision ≥ .69), pooled threshold (gaps move ≤ .005); fair-chance PPO skipped (existing runs answer it) | 2026-11-26 |
 | Reproducibility | `scripts/reproduce.py`: Table 2 (90 numbers), rules (54), 69 saved agents and 6 analysis scripts all reproduce; 329 weight files in the HF model repo `xhoja/drone-sar-weights` (private) | 2026-11-26 |
+| SARD (`10`) | Zero-shot second dataset, frozen everything, native + 2×2 mosaic framings, 84-block bootstrap: prior transfers (AUC .944), detector recall .49–.58 at the frozen threshold; every strategy comparison keeps its sign, PPO = greedy-posterior within .002 | 2026-11-27 |
 
-**Pending:** nothing experimental. Optional: SARD external validation (1–2 days). The web app is an optional extra and runs locally.
+**Pending:** nothing experimental (SARD external validation done 27 Nov, notebook `10`). The web app is an optional extra and runs locally.
 
 ---
 
