@@ -261,7 +261,7 @@ The HERIDAL test photos are a lockbox, opened once by `07_final_test`; the de-du
 ```bash
 pip install -r requirements.txt
 python scripts/reproduce.py                     # tables + rules + agents + analyses
-python scripts/reproduce.py weights             # fetch the 329 weight files (1.15 GB) from Hugging Face, verify SHA-256
+python scripts/reproduce.py weights             # fetch the 342 weight files (2.27 GB) from Hugging Face, verify SHA-256
 ```
 | Stage | What it checks | Result | Time |
 |---|---|---|---|
@@ -270,7 +270,7 @@ python scripts/reproduce.py weights             # fetch the 329 weight files (1.
 | `agents` | loads all 69 saved agents behind Table 2 (PPO, REINFORCE, PPO-FA, distilled + PPO; all folds and seeds) and replays their evaluation | 69/69 identical, episode by episode | 45 s |
 | `analyses` | re-runs equivalence, greedy agreement, motion sweep, threshold study, test intervals, report figures | 6/6 tables identical | 2.5 min |
 
-Weights live in the Hugging Face model repo [`xhoja/drone-sar-weights`](https://huggingface.co/xhoja/drone-sar-weights) (private for now; `hf auth login` with access needed), mirrored to their repo paths; `weights/MANIFEST.sha256` lists every file. The overview prior is a 15-model ensemble. 8 checkpoints were lost (`ov25_cnx_s1` folds 2–4, `ov25_cnx_s2` folds 0–4) and retrained in notebook `12`, which reproduces their out-of-fold predictions exactly; the locked test prior still averages the 7 original models (see the robustness check above). Retraining and perception scoring need the HERIDAL photos (below).
+Weights live in the Hugging Face model repo [`xhoja/drone-sar-weights`](https://huggingface.co/xhoja/drone-sar-weights) (private for now; `hf auth login` with access needed), mirrored to their repo paths; `weights/MANIFEST.sha256` lists every file. The overview prior is a 15-model ensemble. 8 checkpoints were lost (`ov25_cnx_s1` folds 2–4, `ov25_cnx_s2` folds 0–4) and retrained in notebook `12`, which reproduces their out-of-fold predictions exactly (all 15, and the SARD fine-tuned detector, are in the model repo); the locked test prior still averages the 7 original models (see the robustness check above). Retraining and perception scoring need the HERIDAL photos (below).
 
 **SARD external validation (`10`):** the notebook runs in seconds from the committed episode files (`data/processed/sard_*.npz`) and `results/sard/`. To redo it from the photos (download SARD from Zenodo, DOI 10.21227/ahxm-k331, into `data/raw/sard/SARD/`; weights as above):
 ```bash

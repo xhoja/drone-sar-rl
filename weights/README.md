@@ -20,18 +20,20 @@ expects it:
 | Path | What | Files |
 |---|---|---|
 | `webapp/models/detector/fold{0..4}.pt` | Cell detector, ResNet-18, one per outer fold | 5 |
+| `webapp/models/detector_sard/fold{0..4}.pt` | Cell detector fine-tuned on SARD (notebook `11`), one per fold | 5 |
 | `webapp/models/overview/ov25_cnx/fold{0..4}.pt` | Overview prior, ConvNeXt-T, seed 0 | 5 |
-| `webapp/models/overview/ov25_cnx_s1/fold{0,1}.pt` | Overview prior, ConvNeXt-T, seed 1 | 2 |
+| `webapp/models/overview/ov25_cnx_s1/fold{0..4}.pt` | Overview prior, ConvNeXt-T, seed 1 | 5 |
+| `webapp/models/overview/ov25_cnx_s2/fold{0..4}.pt` | Overview prior, ConvNeXt-T, seed 2 | 5 |
 | `results/**/model.zip` | Search agents (MaskablePPO, Stable-Baselines3), one per fold × seed | 270 |
 | `results/**/model.pt` | REINFORCE agents and distilled policies (PyTorch state dicts) | 47 |
 
 `MANIFEST.sha256` lists the SHA-256 checksum, size and path of every file.
 
-**Missing checkpoints.** The overview prior is a 15-model ensemble (3 seeds × 5 folds). Eight
-checkpoints were not saved: `ov25_cnx_s1` folds 2–4 and `ov25_cnx_s2` folds 0–4. Their
-out-of-fold predictions are in the repository's episode files, so cross-validation results are
-unaffected. Only the test-set prior averages the 7 saved models (in CV a single seed was
-0.009 AUC worse than the ensemble).
+**Retrained checkpoints.** The overview prior is a 15-model ensemble (3 seeds × 5 folds). Eight
+checkpoints (`ov25_cnx_s1` folds 2–4, `ov25_cnx_s2` folds 0–4) were lost to a full Drive and
+retrained in notebook `12` with the original recipe and seeds; their out-of-fold predictions match
+the originals bit for bit. The locked test prior averages the 7 original models; re-running the
+test with all 15 (`scripts/test_full_prior.py`) moves PPO by at most 0.008.
 
 ## Checking the results
 
