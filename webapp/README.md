@@ -36,14 +36,27 @@ Copy the checkpoints from Google Drive (`MyDrive/drone-sar-rl/checkpoints/`):
 webapp/models/overview/ov25_cnx/fold0.pt ... fold4.pt      # ConvNeXt-T overview, seed 0
 webapp/models/overview/ov25_cnx_s1/fold0.pt, fold1.pt     # seed 1 (the 7 models of the test prior)
 webapp/models/detector/fold0.pt ... fold4.pt               # from checkpoints/detector/r18_centre/
+webapp/models/detector_sard/fold0.pt ... fold4.pt          # optional, from MyDrive/drone-sar-rl/sard_finetune/ (notebook 11)
 ```
 
 Without them the app runs everything except upload mode (`/api/meta` reports `"upload": false`).
 
-Two upload modes. **Quick** (default): the 5 seed-0 overview models and the 5 detector folds without flip
-averaging, about 5 s on a laptop CPU; on 40 test photos its prior correlates 0.98 with the full one (within-image
-AUC 0.975 vs. 0.980). **Full ensemble** (checkbox): exactly the test pipeline of notebook 07 (7 + 5 models, 4-flip
-TTA), about 22 s. Check: the full overview on the 101 test overviews reproduces the committed test prior to 1e-5.
+Two upload modes. **Quick**: the 5 seed-0 overview models and the 5 detector folds without flip averaging; on 40
+test photos its prior correlates 0.98 with the full one (within-image AUC 0.975 vs. 0.980). **Full ensemble**:
+exactly the test pipeline of notebook 07 (7 + 5 models, 4-flip TTA). Check: the full overview on the 101 test
+overviews reproduces the committed test prior to 1e-5.
+
+**Speed.** Inference runs on the Apple-silicon GPU (MPS) when there is one, else CPU (`SAR_DEVICE=cpu|mps|cuda`
+overrides). Per photo: quick 0.5 s / full 1.3 s on an M-series Mac (CPU: 5.4 s / 22.9 s); MPS logits equal the CPU
+ones to 1e-5. On a GPU the page ticks "Full ensemble" by default.
+
+**Detector switch** (shown when `webapp/models/detector_sard/` holds all 5 folds): *HERIDAL* is the frozen detector
+of the locked test; *SARD-adapted* is the same 5 folds fine-tuned on 31 SARD video blocks (notebook 11), with the
+threshold (5 % false alarms) and Platt scaling fitted on the 11 SARD calibration blocks
+(`results/sard/adapt/summary.json`). Use it for photos from other cameras and altitudes. The overview prior stays the
+HERIDAL ensemble (it transferred to SARD unchanged). Check: on 6 SARD frames the app's logits match notebook 11's
+to 0.005 (Colab used fp16 autocast) and the fire/no-fire decision agrees on every cell. Example: `gss1955.jpg` from
+a held-out SARD block, 5 cells with people: HERIDAL detector 0 hits, SARD-adapted 5 hits + 1 false alarm.
 
 Photos (gitignored, made on Colab by `ProjectNotebookRuns/webapp_photos.ipynb` from the HERIDAL zip on Drive, copy in
 Drive `results_sync/webapp_photos.zip`):

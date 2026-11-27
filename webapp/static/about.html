@@ -63,12 +63,26 @@
       <div class="panel p-4 mt-5 overflow-x-auto"><table id="tA3"></table></div>
     </section>
 
+    <section>
+      <h2>A second dataset: SARD</h2>
+      <p class="text-sm text-slate-400 mt-2 max-w-3xl" id="sardIntro"></p>
+      <div class="grid md:grid-cols-3 gap-3 mt-5 text-sm">
+        <div class="panel p-4"><div class="font-mono text-xs text-slate-400">1 · ZERO-SHOT</div><div class="font-semibold mt-1">Nothing retrained</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">HERIDAL models, threshold and agents as frozen. The prior transfers; the detector fires on only about half of SARD's people.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">2 · RECALIBRATED</div><div class="font-semibold mt-1">Threshold re-fitted</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Threshold (5 % false alarms) and calibration re-fitted on 11 labelled blocks. More recall, same ranking: AP does not move.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-pink-400">3 · FINE-TUNED</div><div class="font-semibold mt-1">Detector trained on SARD</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">The 5 detector folds fine-tuned on 31 labelled blocks (730 frames), early stopping on the 11 calibration blocks. Planner unchanged.</p></div>
+      </div>
+      <div class="panel p-4 mt-4 overflow-x-auto"><table id="tSard"></table></div>
+      <div class="grid md:grid-cols-2 gap-4 mt-4"><div class="panel p-4" id="cSard"></div>
+        <div class="panel p-5 text-sm text-slate-400 leading-relaxed" id="sardRead"></div></div>
+    </section>
+
     <section class="grid md:grid-cols-2 gap-6">
       <div class="panel p-6"><h3 class="font-semibold text-emerald-300">What helped</h3><ul class="mt-3 space-y-2 text-sm text-slate-400 list-disc pl-5">
         <li>A sharper overview prior (ConvNeXt-Tiny ensemble): <b class="text-slate-200">+0.09 to +0.17</b> for every search strategy, the largest effect in the project.</li>
         <li>ImageNet pretraining for the detector (a CNN from scratch barely learns from ~1,500 photos).</li>
         <li>Found-aware belief when people move: <b class="text-slate-200">+0.09</b> for greedy.</li>
-        <li>PPO when people move: +0.01 to +0.03 over the corrected rule, at 0.2 ms per decision.</li></ul></div>
+        <li>PPO when people move: +0.01 to +0.03 over the corrected rule, at 0.2 ms per decision.</li>
+        <li>On a new dataset (SARD): fine-tuning only the detector on 730 labelled frames, <b class="text-slate-200">0.47 → 0.95</b> of people found.</li></ul></div>
       <div class="panel p-6"><h3 class="font-semibold text-rose-300">What did not</h3><ul class="mt-3 space-y-2 text-sm text-slate-400 list-disc pl-5">
         <li>PPO in a static world: identical to greedy on 97–98 of 101 test photos.</li>
         <li>Planning (rollout, MCTS up to 1,024 simulations): ties greedy at 50–200× the decision time.</li>
@@ -137,6 +151,25 @@
     document.getElementById("tA3").innerHTML = `<tr><th>Strategy</th><th class="n">CV (folds 1–4)</th><th class="n">Test full (101)</th></tr>` +
       Object.keys(a3n).map((k) => `<tr class="${k === "ppo_fa" ? "hl" : ""}"><td>${a3n[k]}</td><td class="n">${cell(M.a3_cv[k])}</td><td class="n">${cell(M.a3_test_full[k])}</td></tr>`).join("") +
       `<tr><td colspan="3" class="muted text-xs">battery 16 / 24 / 32 · ${M.notes.a3_cv}</td></tr>`;
+    const R = M.sard, V = { zero_shot: "Zero-shot", recal: "Recalibrated", finetune: "Fine-tuned" };
+    if (R) {
+      const sp = R.data.split_blocks;
+      document.getElementById("sardIntro").innerHTML = `SARD (Sambolek &amp; Ivasic-Kos 2021) is drone video from another country, camera and altitude: ${R.data.frames.toLocaleString()} frames, ${R.data.people.toLocaleString()} people. Each frame is one search area. Consecutive frames are near-copies, so the video is split by block of 25 frames: ${sp.train} blocks to train, ${sp.calib} to calibrate and ${sp.test} held out (${R.data.test_frames} frames). Every number below is on the held-out blocks. Zero-shot, the overview prior transfers (within-photo ROC-AUC ${f(R.zero_shot_overview_within_auc)} vs. 0.947 on HERIDAL); the detector does not.`;
+      const pn = { lawnmower: "Lawnmower", greedy_posterior: "Greedy, belief", greedy_distance: "Greedy, distance-aware", ppo: "PPO agent", oracle: "Oracle (perfect search)" };
+      const P = (v) => R.perception[v];
+      document.getElementById("tSard").innerHTML = `<tr><th>Held-out SARD blocks</th>${R.variants.map((v) => `<th class="n">${V[v]}</th>`).join("")}</tr>` +
+        `<tr class="hl"><td class="font-semibold">Detector AP / ROC-AUC</td>${R.variants.map((v) => `<td class="n">${f(P(v).ap)} / ${f(P(v).roc_auc)}</td>`).join("")}</tr>` +
+        `<tr><td>Detector recall / false-positive rate</td>${R.variants.map((v) => `<td class="n">${f(P(v).recall)} / ${f(P(v).fpr)}</td>`).join("")}</tr>` +
+        Object.keys(pn).map((k) => `<tr class="${k === "ppo" ? "hl" : ""}"><td class="${k === "ppo" ? "font-semibold" : ""}">${pn[k]}</td>${R.variants.map((v) => `<td class="n">${cell(R.search[v][k])}</td>`).join("")}</tr>`).join("") +
+        `<tr><td colspan="4" class="muted text-xs">share of people found at battery 16 / 24 / 32 · PPO = the final agents of the locked test, not retrained</td></tr>`;
+      drawBars(document.getElementById("cSard"), ["Detector AP", "Detector recall", "PPO, battery 32"],
+        R.variants.map((v, i) => ({ name: V[v], color: C3[i], values: [P(v).ap, P(v).recall, R.search[v].ppo[2]] })),
+        { title: "Zero-shot → recalibrated → fine-tuned", min: 0, max: 1.0 });
+      const g = R.ppo_gain_b32;
+      document.getElementById("sardRead").innerHTML = `<h3 class="font-semibold text-slate-200">How to read it</h3>
+        <p class="mt-2">Recalibration trades false alarms for recall but cannot reorder the cells, so AP stays at ${f(P("recal").ap)}; PPO gains ${g.recal.gain.toFixed(2)} (95 % CI ${g.recal.ci[0].toFixed(2)}–${g.recal.ci[1].toFixed(2)}). Fine-tuning learns SARD's people (often lying or sitting, seen closer): AP ${f(P("finetune").ap)}, and PPO gains <b class="text-slate-200">${g.finetune.gain.toFixed(2)}</b> (${g.finetune.ci[0].toFixed(2)}–${g.finetune.ci[1].toFixed(2)}), reaching ${R.search.finetune.ppo[2].toFixed(2)} against an oracle of ${R.search.finetune.oracle[2].toFixed(2)}.</p>
+        <p class="mt-2">Only the detector changed, so the drop on SARD was the detector, never the policy. With a good detector the HERIDAL ranking returns: PPO equals greedy, both far above the lawnmower at small batteries.</p>`;
+    }
     document.getElementById("notePrior").textContent = `Test prior = ${M.notes.test_prior}; in cross-validation the full ensemble added only 0.009 AUC over one seed.`;
   })();
   </script>

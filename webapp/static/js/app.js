@@ -233,19 +233,20 @@
     load({ id: r.photo, url: r.url || photoUrl(r.photo), grid: r.grid, panels: r.panels, upload: true, nPeople: 0, battery0: r.battery0,
            world: "base", level: r.level, cells: { prior: r.prior, detector: r.detector, fires: r.fires }, seconds: r.seconds, full: r.full,
            title: `${label} · ${r.fires.length} detector hits of 48 cells · battery ${r.level}`, ref: null });
-    $("#aInfo").innerHTML = `${r.full ? "Full ensemble" : "Quick mode"}: overview ${r.n_models.overview} models in ${r.seconds.overview}s · detector ${r.n_models.detector} models × 48 cells in ${r.seconds.detector}s${r.tta ? " · flip averaging" : ""}.` +
+    $("#aInfo").innerHTML = `${r.detector === "sard" ? "SARD-adapted detector · " : ""}${r.full ? "Full ensemble" : "Quick mode"}: overview ${r.n_models.overview} models in ${r.seconds.overview}s · detector ${r.n_models.detector} models × 48 cells in ${r.seconds.detector}s${r.tta ? " · flip averaging" : ""}.` +
       (r.precomputed ? " <span class='text-slate-500'>(precomputed with the same pipeline)</span>" : "");
     player.seek(0); setTimeout(() => player.play(), 600);
   }
 
   $("#aGo").onclick = async () => {
     const level = seg("aLevel").get(), full = $("#aFull").checked;
+    const det = meta.sard_detector ? seg("aDet").get() : "heridal";
     if (sampleFile && meta.static) {  // static build: analyses of the samples were precomputed
       try { const r = await api(`data/samples/${sampleFile.id}_${level}.json`); showAnalysis({ ...r, precomputed: true }, `Sample ${sampleFile.id.replace("test_", "")}`); }
       catch (e) { toast(e.message, 4000); }
       return;
     }
-    if (sampleFile) {  // local server: serve the cached analysis of a sample when there is one (instant)
+    if (sampleFile && det === "heridal") {  // local server: serve the cached analysis of a sample when there is one (instant)
       try { const r = await api(`/api/samples/${sampleFile.id}/analysis?level=${level}&full=${full}`); showAnalysis(r, `Sample ${sampleFile.id.replace("test_", "")}`); return; }
       catch (e) { /* not cached: analyse live below */ }
     }
@@ -253,8 +254,9 @@
     if (sampleFile) { f = await (await fetch(sampleFile.url)).blob(); label = `Sample ${sampleFile.id.replace("test_", "")}`; }
     if (!f) return;
     const fd = new FormData(); fd.append("file", f, label || "photo.jpg");
-    loading(true, full ? "Full ensemble: 12 models with flip averaging, about 20 s" : "Overview and detector models, about 5 s");
-    try { showAnalysis(await api(`/api/analyze?level=${level}&full=${full}`, { method: "POST", body: fd }), label); }
+    const gpu = meta.device && meta.device !== "cpu";
+    loading(true, full ? `Full ensemble: 12 models with flip averaging, about ${gpu ? "1–2" : "20"} s` : `Overview and detector models, about ${gpu ? "1" : "5"} s`);
+    try { showAnalysis(await api(`/api/analyze?level=${level}&full=${full}&detector=${det}`, { method: "POST", body: fd }), label); }
     catch (e) { toast(e.message, 5000); } finally { loading(false); }
   };
 
@@ -344,6 +346,13 @@
       $("#drop").classList.add("hidden"); $("#aFull").closest("label").classList.add("hidden");
       const a3 = $('#pWorld button[data-v="a3"]'); if (a3) a3.remove();
     } else if (!meta.upload) $("#aInfo").textContent = "Upload analysis is not available on this server (model weights not installed).";
+    if (meta.upload && meta.sard_detector) $("#aDetWrap").classList.remove("hidden");
+    if (meta.static || !meta.upload) { /* no live analysis */ }
+    else if (meta.device && meta.device !== "cpu") {
+      // On a GPU the full test-set ensemble takes 1–2 s, so it becomes the default.
+      $("#aFull").checked = true;
+      $("#aFullHint").textContent = `7 overview + 5 detector models with flip averaging, exactly as on the test set (~1–2 s on this machine's ${meta.device === "mps" ? "Apple GPU" : "GPU"}). Off: 5 + 5 models, under 1 s.`;
+    }
     initSamples();
     const m = (location.hash || "#mission").slice(1);
     setMode(["mission", "analyze", "play"].includes(m) ? m : "mission");

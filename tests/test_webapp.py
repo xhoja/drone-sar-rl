@@ -65,6 +65,16 @@ def test_bad_requests():
     assert client.post("/api/play/start", json={"photo": D.photos("pool")[0], "world": "alt"}).status_code == 400
 
 
+def test_upload_detector_option():
+    m = client.get("/api/meta").json()
+    assert m["device"] in ("cpu", "mps", "cuda") and isinstance(m["sard_detector"], bool)
+    files = {"file": ("x.jpg", b"not an image", "image/jpeg")}
+    r = client.post("/api/analyze?detector=nope", files=files)
+    assert r.status_code == (400 if m["upload"] else 503)
+    if m["upload"] and not m["sard_detector"]:
+        assert client.post("/api/analyze?detector=sard", files=files).status_code == 400
+
+
 def test_cell_maps_stats_consistent():
     """Per-photo model stats shown in the app: confusion counts add up to 48 and match the episode data."""
     pid = D.photos("test")[0] if D.has_test else D.photos("pool")[0]

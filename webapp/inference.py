@@ -9,9 +9,17 @@ Exactly the pipeline that scored the test photos (scripts/score_test.py, noteboo
               (static world). Nobody knows where the people are on a new photo, so the app reports the
               cells where the detector fires along each route, not "people found".
 
+Device: the Apple-silicon GPU (MPS) when available, else CPU; SAR_DEVICE=cpu|mps|cuda overrides. MPS gives
+the same logits as CPU to ~1e-5 and makes the full ensemble about 5x faster on a Mac.
+
 Weights (not in git; see webapp/README.md):
   webapp/models/overview/<tag>/fold<k>.pt   ConvNeXt-T overview models (ov25_cnx, ov25_cnx_s1)
   webapp/models/detector/fold<k>.pt         ResNet-18 cell detector r18_centre
+  webapp/models/detector_sard/fold<k>.pt    optional: the same 5 folds fine-tuned on 31 SARD video blocks
+                                            (notebook 11); threshold + Platt from results/sard/adapt/summary.json
+
+Detector choice: "heridal" (default, the frozen test pipeline) or "sard" (SARD-adapted, for photos from other
+cameras and altitudes). The overview prior is the HERIDAL ensemble either way: it transferred to SARD unchanged.
 """
 
 from __future__ import annotations
@@ -23,6 +31,8 @@ import threading
 import time
 from pathlib import Path
 
+import os
+
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -31,8 +41,27 @@ _CACHE: dict = {}
 _LOCK = threading.Lock()  # the startup warm-up thread and a first request may both ask for the weights
 
 
+def device():
+    """Inference device, chosen once: SAR_DEVICE if set, else MPS (Apple GPU), CUDA, then CPU."""
+    import torch
+
+    if "dev" not in _CACHE:
+        name = os.environ.get("SAR_DEVICE") or ("mps" if torch.backends.mps.is_available()
+                                               else "cuda" if torch.cuda.is_available() else "cpu")
+        _CACHE["dev"] = torch.device(name)
+    return _CACHE["dev"]
+
+
 def _files():
     return sorted((MODELS / "overview").glob("*/fold*.pt")), sorted((MODELS / "detector").glob("fold*.pt"))
+
+
+def _sard_files():
+    return sorted((MODELS / "detector_sard").glob("fold*.pt"))
+
+
+def ready_sard() -> bool:
+    return len(_sard_files()) == 5
 
 
 def ready() -> bool:
@@ -42,7 +71,7 @@ def ready() -> bool:
 
 def _load():
     with _LOCK:
-        return _CACHE if _CACHE else _load_locked()
+        return _CACHE if "ov" in _CACHE else _load_locked()
 
 
 def warm_up(D) -> float:
@@ -63,20 +92,24 @@ def _load_locked():
     from sar.overview import OverviewFCN
 
     ov_files, det_files = _files()
+    dev = device()
     ov = []
     for f in ov_files:
         ck = torch.load(f, map_location="cpu")
         cfg = ck["config"]
         m = OverviewFCN((ROWS, COLS), pretrained=False, dropout=cfg["dropout"], arch=cfg.get("arch", "resnet18"))
-        m.load_state_dict(ck["state_dict"]); m.eval()
+        m.load_state_dict(ck["state_dict"]); m.eval().to(dev)
         ov.append((m, tuple(cfg["input_size"])))
-    det = []
-    for f in det_files:
-        ck = torch.load(f, map_location="cpu")
-        cfg = DetectorConfig(**{k: v for k, v in ck.get("config", {}).items() if k in DetectorConfig.__dataclass_fields__})
-        m = make_model(cfg, pretrained=False); m.load_state_dict(ck["state_dict"]); m.eval()
-        det.append((m, cfg.input_size))
-    _CACHE.update(ov=ov, det=det)
+    def detectors(files):
+        out = []
+        for f in files:
+            ck = torch.load(f, map_location="cpu")
+            cfg = DetectorConfig(**{k: v for k, v in ck.get("config", {}).items() if k in DetectorConfig.__dataclass_fields__})
+            m = make_model(cfg, pretrained=False); m.load_state_dict(ck["state_dict"]); m.eval().to(dev)
+            out.append((m, cfg.input_size))
+        return out
+
+    _CACHE.update(ov=ov, det=detectors(det_files), det_sard=detectors(_sard_files()) if ready_sard() else [])
     return _CACHE
 
 
@@ -89,7 +122,14 @@ def _test_meta(D) -> dict:
             "tta_det": json.loads((D.repo / "results" / "detector" / "r18_centre" / "metrics.json").read_text()).get("tta", True)}
 
 
-def score_photo(jpg_path: Path, D, full: bool = True) -> dict:
+def _sard_meta(D) -> dict:
+    """Threshold (5 % false alarms) and Platt of the fine-tuned detector, fitted on the 11 SARD calibration blocks."""
+    p = next(p for p in json.loads((D.repo / "results" / "sard" / "adapt" / "summary.json").read_text())["perception"]
+             if p["variant"] == "finetune")
+    return {"platt_det": [p["platt_a"], p["platt_b"]], "thr": float(p["threshold"]), "tta_det": True}
+
+
+def score_photo(jpg_path: Path, D, full: bool = True, detector: str = "heridal") -> dict:
     """Raw and calibrated logits for one full photo.
 
     full=True : the test pipeline (all overview + detector fold models, TTA): the numbers score_test.py writes.
@@ -106,11 +146,16 @@ def score_photo(jpg_path: Path, D, full: bool = True) -> dict:
     from sar.overview import predict_logits as ov_predict
 
     M, meta = _load(), _test_meta(D)
-    ovm, detm = (M["ov"], M["det"]) if full else ([m for f, m in zip(_files()[0], M["ov"]) if f.parent.name == "ov25_cnx"], M["det"])
+    if detector == "sard":
+        if not M.get("det_sard"):
+            raise ValueError("SARD-adapted detector not installed (webapp/models/detector_sard/fold0-4.pt)")
+        meta = {**meta, **_sard_meta(D)}
+    dets = M["det_sard"] if detector == "sard" else M["det"]
+    ovm, detm = (M["ov"], dets) if full else ([m for f, m in zip(_files()[0], M["ov"]) if f.parent.name == "ov25_cnx"], dets)
     tta_ov, tta_det = (True, meta["tta_det"]) if full else (False, False)
     t0 = time.time()
     ov_img = make_overview(jpg_path, (COLS * 16, ROWS * 16))[None]  # 128 x 96, as overviews_128x96.npz
-    z_ov = np.mean([ov_predict(m, ov_img, torch.device("cpu"), size, tta=tta_ov) for m, size in ovm], axis=0)[0]
+    z_ov = np.mean([ov_predict(m, ov_img, device(), size, tta=tta_ov) for m, size in ovm], axis=0)[0]
     t1 = time.time()
     tmp = Path(tempfile.mkdtemp(prefix="sar_upload_"))
     paths = []
@@ -118,17 +163,18 @@ def score_photo(jpg_path: Path, D, full: bool = True) -> dict:
         p = tmp / f"cell{k:02d}.jpg"
         Image.fromarray(cell).save(p, quality=92)
         paths.append(str(p))
-    z_det = np.mean([det_predict(m, paths, torch.device("cpu"), size, workers=0, tta=tta_det) for m, size in detm], axis=0)
+    z_det = np.mean([det_predict(m, paths, device(), size, workers=0, tta=tta_det) for m, size in detm], axis=0)
     t2 = time.time()
     a, b = meta["platt_ov"]
     ad, bd = meta["platt_det"]
     return {"prior_logit": (a * z_ov + b).astype(np.float32), "det_logit": z_det.reshape(ROWS, COLS).astype(np.float32),
             "det_cal_logit": (ad * z_det + bd).reshape(ROWS, COLS).astype(np.float32), "thr": meta["thr"],
             "overview_rgb": ov_img[0], "seconds": {"overview": round(t1 - t0, 2), "detector": round(t2 - t1, 2)},
-            "n_models": {"overview": len(ovm), "detector": len(detm)}, "tta": bool(tta_ov), "full": full}
+            "n_models": {"overview": len(ovm), "detector": len(detm)}, "tta": bool(tta_ov), "full": full,
+            "device": device().type, "detector": detector}
 
 
-def analyze(raw: bytes, D, level: int, full: bool = False) -> dict:
+def analyze(raw: bytes, D, level: int, full: bool = False, detector: str = "heridal") -> dict:
     from PIL import Image, ImageOps
 
     from sar.env import EpisodeData
@@ -150,7 +196,7 @@ def analyze(raw: bytes, D, level: int, full: bool = False) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="sar_upload_")) / "photo.jpg"
     im.save(tmp, quality=95)
 
-    s = score_photo(tmp, D, full)
+    s = score_photo(tmp, D, full, detector)
     R, C = s["prior_logit"].shape
     data = EpisodeData(np.array(["upload"]), np.array([5]), s["prior_logit"][None], s["det_logit"][None], s["det_cal_logit"][None],
                        np.array([s["thr"]], np.float32), np.zeros((1, 1, R, C), bool), np.array([0]), {"source": "upload"})
@@ -174,4 +220,4 @@ def analyze(raw: bytes, D, level: int, full: bool = False) -> dict:
     return {"jpeg": buf.getvalue(), "grid": grid_json(env), "battery0": float(env.battery0), "level": level,
             "prior": np.round(sig(s["prior_logit"]).ravel(), 4).tolist(), "detector": np.round(sig(s["det_cal_logit"]).ravel(), 4).tolist(),
             "fires": np.flatnonzero(fires).tolist(), "panels": panels, "seconds": s["seconds"], "n_models": s["n_models"],
-            "tta": s["tta"], "full": s["full"]}
+            "tta": s["tta"], "full": s["full"], "detector": detector}

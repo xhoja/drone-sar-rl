@@ -1,4 +1,142 @@
 {
+ "sard": {
+  "variants": [
+   "zero_shot",
+   "recal",
+   "finetune"
+  ],
+  "perception": {
+   "zero_shot": {
+    "ap": 0.546,
+    "roc_auc": 0.889,
+    "recall": 0.475,
+    "fpr": 0.02
+   },
+   "recal": {
+    "ap": 0.546,
+    "roc_auc": 0.889,
+    "recall": 0.648,
+    "fpr": 0.06
+   },
+   "finetune": {
+    "ap": 0.916,
+    "roc_auc": 0.989,
+    "recall": 0.949,
+    "fpr": 0.053
+   }
+  },
+  "search": {
+   "zero_shot": {
+    "lawnmower": [
+     0.235,
+     0.348,
+     0.419
+    ],
+    "greedy_posterior": [
+     0.448,
+     0.467,
+     0.468
+    ],
+    "greedy_distance": [
+     0.458,
+     0.468,
+     0.471
+    ],
+    "ppo": [
+     0.448,
+     0.466,
+     0.469
+    ],
+    "oracle": [
+     0.474,
+     0.474,
+     0.474
+    ]
+   },
+   "recal": {
+    "lawnmower": [
+     0.3,
+     0.451,
+     0.563
+    ],
+    "greedy_posterior": [
+     0.597,
+     0.631,
+     0.64
+    ],
+    "greedy_distance": [
+     0.616,
+     0.64,
+     0.646
+    ],
+    "ppo": [
+     0.595,
+     0.632,
+     0.639
+    ],
+    "oracle": [
+     0.653,
+     0.653,
+     0.653
+    ]
+   },
+   "finetune": {
+    "lawnmower": [
+     0.394,
+     0.646,
+     0.812
+    ],
+    "greedy_posterior": [
+     0.85,
+     0.929,
+     0.947
+    ],
+    "greedy_distance": [
+     0.883,
+     0.931,
+     0.95
+    ],
+    "ppo": [
+     0.85,
+     0.929,
+     0.947
+    ],
+    "oracle": [
+     0.978,
+     0.978,
+     0.978
+    ]
+   }
+  },
+  "ppo_gain_b32": {
+   "recal": {
+    "gain": 0.171,
+    "ci": [
+     0.132,
+     0.21
+    ]
+   },
+   "finetune": {
+    "gain": 0.479,
+    "ci": [
+     0.393,
+     0.562
+    ]
+   }
+  },
+  "data": {
+   "frames": 1981,
+   "people": 5669,
+   "blocks": 84,
+   "split_blocks": {
+    "train": 31,
+    "calib": 11,
+    "test": 42
+   },
+   "test_frames": 993
+  },
+  "zero_shot_overview_within_auc": 0.944
+ },
  "models": {
   "overview": {
    "cv": {

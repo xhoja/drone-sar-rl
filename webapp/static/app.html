@@ -52,7 +52,11 @@
         <div><span class="lbl">Battery</span>
           <div class="seg mt-1" id="aLevel"><button data-v="16">16</button><button data-v="24" class="on">24</button><button data-v="32">32</button></div>
         </div>
-        <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="aFull" class="mt-1"><span>Full ensemble <span class="hint block">7 overview + 5 detector models with flip averaging, exactly as on the test set (~20 s). Off: 5 + 5 models, ~5 s.</span></span></label>
+        <div id="aDetWrap" class="hidden"><span class="lbl">Detector</span>
+          <div class="seg mt-1" id="aDet"><button data-v="heridal" class="on">HERIDAL</button><button data-v="sard">SARD-adapted</button></div>
+          <p class="hint mt-1" id="aDetHint">HERIDAL: the frozen detector of the locked test (best on the sample photos). SARD-adapted: the same 5 folds fine-tuned on 730 frames of drone video from another camera and altitude, for photos that do not look like HERIDAL.</p>
+        </div>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="aFull" class="mt-1"><span>Full ensemble <span class="hint block" id="aFullHint">7 overview + 5 detector models with flip averaging, exactly as on the test set (~20 s). Off: 5 + 5 models, ~5 s.</span></span></label>
         <button id="aGo" class="btn w-full" disabled>Analyse</button>
         <p class="hint" id="aInfo"></p>
       </section>

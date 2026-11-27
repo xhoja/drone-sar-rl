@@ -7,6 +7,8 @@ the locked test set of notebook 07:
            (ROC-AUC, AP, accuracy, balanced accuracy, recall, false-positive rate, and the accuracy of
            answering "no person" everywhere, which shows why accuracy misleads at 3-10 % positives)
   search : share of people found per strategy at batteries 16 / 24 / 32 (CV folds 1-4; test full / clean)
+  sard   : second dataset (notebooks 10-11): zero-shot transfer, then recalibrated and fine-tuned detectors,
+           all judged on the 42 held-out SARD video blocks (results/sard/adapt/)
 
     python scripts/webapp_metrics.py
 """
@@ -45,6 +47,27 @@ def classifier(y, z, pred):
             "ap": r3(average_precision_score(y1, z1)), "accuracy": r3((p1 == y1).mean()),
             "balanced_accuracy": r3((tpr + tnr) / 2), "recall": r3(tpr), "fpr": r3(1 - tnr),
             "accuracy_all_negative": r3(1 - y1.mean())}
+
+
+def sard() -> dict:
+    """SARD (second dataset): perception + search per detector variant on the held-out test blocks."""
+    ad = REPO / "results" / "sard" / "adapt"
+    a = json.loads((ad / "summary.json").read_text())
+    zs = json.loads((REPO / "results" / "sard" / "summary.json").read_text())["framings"]["native"]
+    t = pd.read_csv(ad / "search_table.csv")
+    t = t[t.detector == "cnn"]
+    variants = ["zero_shot", "recal", "finetune"]
+    perc = {p["variant"]: {"ap": r3(p["ap"]), "roc_auc": r3(p["roc_auc"]), "recall": r3(p["recall"]), "fpr": r3(p["fpr"])}
+            for p in a["perception"]}
+    search = {v: {pol: [r3(t[(t.variant == v) & (t.policy == pol) & (t.level == L)].share.iloc[0]) for L in LEVELS]
+                  for pol in ("lawnmower", "greedy_posterior", "greedy_distance", "ppo", "oracle")} for v in variants}
+    gain = {g["variant"]: {"gain": r3(g["gain"]), "ci": [r3(g["ci_lo"]), r3(g["ci_hi"])]}
+            for g in a["gain_vs_zero_shot"] if g["policy"] == "ppo" and g["level"] == 32}
+    return {"variants": variants, "perception": perc, "search": search, "ppo_gain_b32": gain,
+            "data": {"frames": zs["units"], "people": zs["people"], "blocks": zs["blocks"],
+                     "split_blocks": {k: len(a["split"][k]) for k in ("train", "calib", "test")},
+                     "test_frames": a["perception"][0]["test_frames"]},
+            "zero_shot_overview_within_auc": r3(zs["perception"]["overview_within_image_auc"]["value"])}
 
 
 def main() -> None:
@@ -100,7 +123,8 @@ def main() -> None:
                            "test_clean": int(tb[tb.image_id.isin(clean)].image_id.nunique())}}
     v3 = json.loads((REPO / "results" / "test" / "v3_summary.json").read_text())["main"]
     a3 = {r["policy"].replace("A3 ", ""): [r3(r["B16"]), r3(r["B24"]), r3(r["B32"])] for r in v3["full"] if r["policy"].startswith("A3")}
-    out = {"models": models, "search": search, "a3_test_full": a3,
+    out = {"sard": sard(),
+           "models": models, "search": search, "a3_test_full": a3,
            "a3_cv": {"greedy_posterior": [0.713, 0.769, 0.782], "ppo_fa": [0.722, 0.781, 0.804], "distilled+ppo": [0.724, 0.800, 0.814]},
            "data": {"pool_photos": int(len(pool)), "test_photos": int(len(test)), "test_people": int(test.n_people.sum()),
                     "clean_test_photos": len(clean), "grid": [6, 8], "duplicates_found": 75},

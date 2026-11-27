@@ -152,7 +152,8 @@ def meta():
             "pool_folds": D.pool_folds, "has_test": D.has_test,
             "metrics": json.loads(metrics_file.read_text()) if metrics_file.exists() else {},
             "curves": json.loads(curves_file.read_text()) if curves_file.exists() else {},
-            "upload": _inference_ready()}
+            "upload": _inference_ready(), "device": _inference_device(),
+            "sard_detector": _sard_ready()}
 
 
 @app.get("/api/samples")
@@ -337,8 +338,24 @@ def _inference_ready() -> bool:
     return inference.ready()
 
 
+def _inference_device() -> str:
+    try:
+        from webapp import inference
+    except ImportError:
+        import inference  # type: ignore
+    return inference.device().type
+
+
+def _sard_ready() -> bool:
+    try:
+        from webapp import inference
+    except ImportError:
+        import inference  # type: ignore
+    return inference.ready_sard()
+
+
 @app.post("/api/analyze")
-async def analyze(file: UploadFile = File(...), level: int = 24, full: bool = False):
+async def analyze(file: UploadFile = File(...), level: int = 24, full: bool = False, detector: str = "heridal"):
     try:
         from webapp import inference
     except ImportError:
@@ -347,12 +364,14 @@ async def analyze(file: UploadFile = File(...), level: int = 24, full: bool = Fa
         raise HTTPException(503, "model weights not installed (webapp/models); see webapp/README.md")
     if level not in LEVELS:
         raise HTTPException(400, "bad level")
+    if detector not in ("heridal", "sard") or (detector == "sard" and not inference.ready_sard()):
+        raise HTTPException(400, "detector must be 'heridal' or, with webapp/models/detector_sard installed, 'sard'")
     raw = await file.read()
     if len(raw) > 40 * 1024 * 1024:
         raise HTTPException(413, "photo larger than 40 MB")
     _gc()
     try:
-        res = inference.analyze(raw, D, level, full)
+        res = inference.analyze(raw, D, level, full, detector)
     except ValueError as e:
         raise HTTPException(400, str(e))
     pid = "upload_" + uuid.uuid4().hex[:12]
