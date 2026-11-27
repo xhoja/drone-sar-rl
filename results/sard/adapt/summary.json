@@ -134,6 +134,27 @@
    ],
    "mean_prob": 0.06102890893816948,
    "positive_share": 0.05989845585767036
+  },
+  {
+   "variant": "finetune",
+   "test_frames": 993,
+   "threshold": -1.5349152088165283,
+   "platt_a": 1.1217634293153125,
+   "platt_b": -1.430490173970654,
+   "ap": 0.9159588509337013,
+   "roc_auc": 0.9892229868913545,
+   "recall": 0.9488616462346761,
+   "recall_ci": [
+    0.9314265135885592,
+    0.9629886151363495
+   ],
+   "fpr": 0.05318128054631882,
+   "fpr_ci": [
+    0.03894251987531078,
+    0.06953461418293418
+   ],
+   "mean_prob": 0.06255458295345306,
+   "positive_share": 0.05989845585767036
   }
  ],
  "paired": [
@@ -280,6 +301,78 @@
    "diff": -0.0762816169828365,
    "ci_lo": -0.11393512736565413,
    "ci_hi": -0.04243903203619287
+  },
+  {
+   "variant": "finetune",
+   "comparison": "ppo - greedy_posterior",
+   "level": 16,
+   "diff": 0.0003632189099668796,
+   "ci_lo": -0.0017726438767685017,
+   "ci_hi": 0.0025389247753582877
+  },
+  {
+   "variant": "finetune",
+   "comparison": "ppo - greedy_posterior",
+   "level": 24,
+   "diff": -0.0006482019185271211,
+   "ci_lo": -0.0028668439270347914,
+   "ci_hi": 0.001701939971682001
+  },
+  {
+   "variant": "finetune",
+   "comparison": "ppo - greedy_posterior",
+   "level": 32,
+   "diff": 0.0007480803974706424,
+   "ci_lo": -0.0019529041181096359,
+   "ci_hi": 0.0034308220177842767
+  },
+  {
+   "variant": "finetune",
+   "comparison": "greedy_distance - greedy_posterior",
+   "level": 16,
+   "diff": 0.03319904181184669,
+   "ci_lo": 0.008756672670782277,
+   "ci_hi": 0.057472792644230164
+  },
+  {
+   "variant": "finetune",
+   "comparison": "greedy_distance - greedy_posterior",
+   "level": 24,
+   "diff": 0.001938153310104529,
+   "ci_lo": -0.013245603925257978,
+   "ci_hi": 0.018465756986247733
+  },
+  {
+   "variant": "finetune",
+   "comparison": "greedy_distance - greedy_posterior",
+   "level": 32,
+   "diff": 0.0030645083236546648,
+   "ci_lo": -0.01303225907055533,
+   "ci_hi": 0.018840645622422197
+  },
+  {
+   "variant": "finetune",
+   "comparison": "lawnmower - greedy_posterior",
+   "level": 16,
+   "diff": -0.45575033875338755,
+   "ci_lo": -0.5397299642368971,
+   "ci_hi": -0.3629317103009502
+  },
+  {
+   "variant": "finetune",
+   "comparison": "lawnmower - greedy_posterior",
+   "level": 24,
+   "diff": -0.28369507355787843,
+   "ci_lo": -0.3613019526664043,
+   "ci_hi": -0.2034561909189976
+  },
+  {
+   "variant": "finetune",
+   "comparison": "lawnmower - greedy_posterior",
+   "level": 32,
+   "diff": -0.13441653761775713,
+   "ci_lo": -0.1857130393454853,
+   "ci_hi": -0.08701825752983879
   }
  ],
  "gain_vs_zero_shot": [
@@ -288,144 +381,288 @@
    "policy": "greedy_distance",
    "level": 16,
    "gain": 0.15797723899858046,
-   "ci_lo": 0.11845681642359904,
-   "ci_hi": 0.1958572723233088
+   "ci_lo": 0.12145857271591776,
+   "ci_hi": 0.19952085672282527
   },
   {
    "variant": "recal",
    "policy": "greedy_distance",
    "level": 24,
    "gain": 0.17171651180797523,
-   "ci_lo": 0.13391034174527408,
-   "ci_hi": 0.21149831258746718
+   "ci_lo": 0.13302026240575357,
+   "ci_hi": 0.20902798309073092
   },
   {
    "variant": "recal",
    "policy": "greedy_distance",
    "level": 32,
    "gain": 0.17510404568331395,
-   "ci_lo": 0.1387320763925252,
-   "ci_hi": 0.21266723165254042
+   "ci_lo": 0.13745974724223203,
+   "ci_hi": 0.21485077625938703
   },
   {
    "variant": "recal",
    "policy": "greedy_posterior",
    "level": 16,
    "gain": 0.14867563556587948,
-   "ci_lo": 0.11098995099885459,
-   "ci_hi": 0.19331084928721431
+   "ci_lo": 0.11092951587132645,
+   "ci_hi": 0.188432789253838
   },
   {
    "variant": "recal",
    "policy": "greedy_posterior",
    "level": 24,
    "gain": 0.164777713253323,
-   "ci_lo": 0.1261529643747378,
-   "ci_hi": 0.20457639249136517
+   "ci_lo": 0.125936949349028,
+   "ci_hi": 0.2035417014066484
   },
   {
    "variant": "recal",
    "policy": "greedy_posterior",
    "level": 32,
    "gain": 0.17117450638792106,
-   "ci_lo": 0.13344540655156234,
-   "ci_hi": 0.21052858837236987
+   "ci_lo": 0.1325887460939452,
+   "ci_hi": 0.21174268647896285
   },
   {
    "variant": "recal",
    "policy": "lawnmower",
    "level": 16,
    "gain": 0.06464221189830945,
-   "ci_lo": 0.03899147587078447,
-   "ci_hi": 0.09518213118472398
+   "ci_lo": 0.038448532654488055,
+   "ci_hi": 0.09321132561150894
   },
   {
    "variant": "recal",
    "policy": "lawnmower",
    "level": 24,
    "gain": 0.10302014776100141,
-   "ci_lo": 0.07434447910050981,
-   "ci_hi": 0.13389058948180796
+   "ci_lo": 0.07453662668171941,
+   "ci_hi": 0.13499538041098094
   },
   {
    "variant": "recal",
    "policy": "lawnmower",
    "level": 32,
    "gain": 0.14446380178087495,
-   "ci_lo": 0.11053049167658824,
-   "ci_hi": 0.18205216294007084
+   "ci_lo": 0.10990357656619026,
+   "ci_hi": 0.18003936656474076
   },
   {
    "variant": "recal",
    "policy": "oracle",
    "level": 16,
    "gain": 0.1799651567944251,
-   "ci_lo": 0.14148773475070997,
-   "ci_hi": 0.22031986796161349
+   "ci_lo": 0.14364849608273647,
+   "ci_hi": 0.217189897387258
   },
   {
    "variant": "recal",
    "policy": "oracle",
    "level": 24,
    "gain": 0.1799651567944251,
-   "ci_lo": 0.14176234073407495,
-   "ci_hi": 0.22141119066206785
+   "ci_lo": 0.14226619847543762,
+   "ci_hi": 0.22154114758666357
   },
   {
    "variant": "recal",
    "policy": "oracle",
    "level": 32,
    "gain": 0.1799651567944251,
-   "ci_lo": 0.1421582522991105,
-   "ci_hi": 0.21864648850140275
+   "ci_lo": 0.14296792963483085,
+   "ci_hi": 0.2195434072636359
   },
   {
    "variant": "recal",
    "policy": "ppo",
    "level": 16,
    "gain": 0.14703967178560676,
-   "ci_lo": 0.10751523020218458,
-   "ci_hi": 0.1881552308790405
+   "ci_lo": 0.10753254127621598,
+   "ci_hi": 0.1890116541991398
   },
   {
    "variant": "recal",
    "policy": "ppo",
    "level": 24,
    "gain": 0.16640937540327783,
-   "ci_lo": 0.1272001210186544,
-   "ci_hi": 0.20986757220402866
+   "ci_lo": 0.12635665241398272,
+   "ci_hi": 0.20672094360184526
   },
   {
    "variant": "recal",
    "policy": "ppo",
    "level": 32,
    "gain": 0.17050829139243773,
-   "ci_lo": 0.1322911460803862,
-   "ci_hi": 0.2088132146831608
+   "ci_lo": 0.13229940204331705,
+   "ci_hi": 0.20974561046679022
   },
   {
    "variant": "recal",
    "policy": "rollout",
    "level": 16,
    "gain": 0.15530431345980128,
-   "ci_lo": 0.11838151341681832,
-   "ci_hi": 0.19750661499239108
+   "ci_lo": 0.11902384602563129,
+   "ci_hi": 0.1959175967448929
   },
   {
    "variant": "recal",
    "policy": "rollout",
    "level": 24,
    "gain": 0.1662202380952381,
-   "ci_lo": 0.1277262408945085,
-   "ci_hi": 0.20743308724603843
+   "ci_lo": 0.12827545381575378,
+   "ci_hi": 0.2077172655694042
   },
   {
    "variant": "recal",
    "policy": "rollout",
    "level": 32,
    "gain": 0.1756121757646148,
-   "ci_lo": 0.1363477263949798,
-   "ci_hi": 0.21499168105331584
+   "ci_lo": 0.13776848228732666,
+   "ci_hi": 0.2169702004425354
+  },
+  {
+   "variant": "finetune",
+   "policy": "greedy_distance",
+   "level": 16,
+   "gain": 0.4248822428700478,
+   "ci_lo": 0.3415904173624513,
+   "ci_hi": 0.5070464442131658
+  },
+  {
+   "variant": "finetune",
+   "policy": "greedy_distance",
+   "level": 24,
+   "gain": 0.46316581171764093,
+   "ci_lo": 0.37908472282591194,
+   "ci_hi": 0.5463619447266516
+  },
+  {
+   "variant": "finetune",
+   "policy": "greedy_distance",
+   "level": 32,
+   "gain": 0.4790364079236031,
+   "ci_lo": 0.392312283404581,
+   "ci_hi": 0.5687701038372727
+  },
+  {
+   "variant": "finetune",
+   "policy": "greedy_posterior",
+   "level": 16,
+   "gain": 0.40151269518647564,
+   "ci_lo": 0.3194429807757348,
+   "ci_hi": 0.48554518771069655
+  },
+  {
+   "variant": "finetune",
+   "policy": "greedy_posterior",
+   "level": 24,
+   "gain": 0.4626927668086205,
+   "ci_lo": 0.3815270324371012,
+   "ci_hi": 0.5468051091137318
+  },
+  {
+   "variant": "finetune",
+   "policy": "greedy_posterior",
+   "level": 32,
+   "gain": 0.47823307846173696,
+   "ci_lo": 0.39596230477964744,
+   "ci_hi": 0.5635983306319919
+  },
+  {
+   "variant": "finetune",
+   "policy": "lawnmower",
+   "level": 16,
+   "gain": 0.1588442863595303,
+   "ci_lo": 0.10206407342183654,
+   "ci_hi": 0.22943204171584286
+  },
+  {
+   "variant": "finetune",
+   "policy": "lawnmower",
+   "level": 24,
+   "gain": 0.2977005097431927,
+   "ci_lo": 0.22515256004178955,
+   "ci_hi": 0.3786713624776035
+  },
+  {
+   "variant": "finetune",
+   "policy": "lawnmower",
+   "level": 32,
+   "gain": 0.3933874532197703,
+   "ci_lo": 0.31790346211830933,
+   "ci_hi": 0.47213026651217543
+  },
+  {
+   "variant": "finetune",
+   "policy": "oracle",
+   "level": 16,
+   "gain": 0.5046981868628211,
+   "ci_lo": 0.4207687521918099,
+   "ci_hi": 0.5883964766724873
+  },
+  {
+   "variant": "finetune",
+   "policy": "oracle",
+   "level": 24,
+   "gain": 0.5046981868628211,
+   "ci_lo": 0.4199636190633661,
+   "ci_hi": 0.5896218202358849
+  },
+  {
+   "variant": "finetune",
+   "policy": "oracle",
+   "level": 32,
+   "gain": 0.5046981868628211,
+   "ci_lo": 0.4202932757094282,
+   "ci_hi": 0.5907665422556762
+  },
+  {
+   "variant": "finetune",
+   "policy": "ppo",
+   "level": 16,
+   "gain": 0.40193559921710326,
+   "ci_lo": 0.31657639542916655,
+   "ci_hi": 0.48278558871682875
+  },
+  {
+   "variant": "finetune",
+   "policy": "ppo",
+   "level": 24,
+   "gain": 0.46260350797952426,
+   "ci_lo": 0.38111654029309855,
+   "ci_hi": 0.5468127264896718
+  },
+  {
+   "variant": "finetune",
+   "policy": "ppo",
+   "level": 32,
+   "gain": 0.47864240547167375,
+   "ci_lo": 0.39343636185683356,
+   "ci_hi": 0.5617081893692917
+  },
+  {
+   "variant": "finetune",
+   "policy": "rollout",
+   "level": 16,
+   "gain": 0.4119229094076655,
+   "ci_lo": 0.3334033068352539,
+   "ci_hi": 0.4900229659487386
+  },
+  {
+   "variant": "finetune",
+   "policy": "rollout",
+   "level": 24,
+   "gain": 0.46234272164150214,
+   "ci_lo": 0.38249896401964273,
+   "ci_hi": 0.5424822451730944
+  },
+  {
+   "variant": "finetune",
+   "policy": "rollout",
+   "level": 32,
+   "gain": 0.4767256258872113,
+   "ci_lo": 0.3939931480873042,
+   "ci_hi": 0.5588392694069478
   }
  ],
  "note": "all numbers on the 42 held-out test blocks of SARD native; ceiling = greedy_posterior with the oracle detector"
