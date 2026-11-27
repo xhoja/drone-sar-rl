@@ -196,6 +196,17 @@ def concat(a, b):
 
 
 def stage_search(args) -> None:
+    from sar.env import EpisodeData
+
+    t0 = time.time()
+    df = search_df(EpisodeData.load(PROC / f"sard_{args.framing}.npz"))
+    OUT.mkdir(parents=True, exist_ok=True)
+    df.to_csv(OUT / f"search_{args.framing}.csv.gz", index=False)
+    print(f"wrote results/sard/search_{args.framing}.csv.gz ({(time.time() - t0) / 60:.1f} min)")
+
+
+def search_df(sard):
+    """Rules (CNN + perfect detector) and the 3 final PPO agents on every SARD unit with fold == FOLD and people."""
     import pandas as pd
 
     from sar import baselines as B
@@ -203,7 +214,6 @@ def stage_search(args) -> None:
     from sar.rl import RLConfig, evaluate_policy, load_policy
 
     t0 = time.time()
-    sard = EpisodeData.load(PROC / f"sard_{args.framing}.npz")
     data = concat(EpisodeData.load(PROC / "episodes_ov2.npz"), sard)
     idx = np.flatnonzero((data.fold == FOLD) & (data.n_people > 0))
     rules = B.evaluate_baselines(data, detectors=("cnn", "oracle"), include_empty=False, log=lambda m: None, indices=idx,
@@ -229,9 +239,7 @@ def stage_search(args) -> None:
     for c in ("path", "find_battery"):
         if c in df:
             df[c] = df[c].map(lambda p: " ".join(map(str, p)) if isinstance(p, (list, tuple)) else p)
-    OUT.mkdir(parents=True, exist_ok=True)
-    df.to_csv(OUT / f"search_{args.framing}.csv.gz", index=False)
-    print(f"wrote results/sard/search_{args.framing}.csv.gz ({(time.time() - t0) / 60:.1f} min)")
+    return df
 
 
 # ---------------------------------------------------------------------------

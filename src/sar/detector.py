@@ -129,15 +129,19 @@ def predict_logits(model, paths, device, size=224, batch=256, workers=2, tta=Fal
     return np.concatenate(out) if out else np.zeros(0, np.float32)
 
 
-def train_fold(paths_tr, y_tr, paths_va, yeval_va, cfg: DetectorConfig, device, log=print):
+def train_fold(paths_tr, y_tr, paths_va, yeval_va, cfg: DetectorConfig, device, log=print, init_state=None):
     """Train on (paths_tr, y_tr) with balanced sampling; early-stop on average precision of yeval_va > 0.
 
     y_tr is the training target under cfg.rule (soft targets allowed); yeval_va is the common
-    evaluation target (binary). Returns (model, history).
+    evaluation target (binary). init_state (a state dict) starts from trained weights instead of
+    ImageNet, for fine-tuning on a new dataset. Returns (model, history).
     """
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
-    model = make_model(cfg).to(device)
+    model = make_model(cfg, pretrained=init_state is None)
+    if init_state is not None:
+        model.load_state_dict(init_state)
+    model = model.to(device)
     head_params = list(model.head.parameters())
     head_ids = {id(p) for p in head_params}
     body_params = [p for p in model.parameters() if id(p) not in head_ids]
