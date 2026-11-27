@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Robustness check: the locked test result with the full 15-model overview prior (notebook 12).
+"""Robustness check: the locked test result with the full 15-model overview prior (notebook 02c).
 
-The lockbox test (notebook 07) was scored with 7 of the 15 overview fold models, because 8 checkpoints
-were lost to a full Drive. Notebook 12 retrained the 8 and they reproduce the original out-of-fold
+The lockbox test (notebook 06) was scored with 7 of the 15 overview fold models, because 8 checkpoints
+were lost to a full Drive. Notebook 02c retrained the 8 and they reproduce the original out-of-fold
 predictions bit for bit (results/overview_retrain/comparison.json), so they are the lost models.
 
 This script changes nothing in the locked result. It
 1. scores the 101 test overviews with all 15 fold models (same TTA as scripts/score_test.py),
-2. checks that the 7 models used in notebook 07 reproduce the locked test prior,
+2. checks that the 7 models used in notebook 06 reproduce the locked test prior,
 3. applies the same Platt map (fitted on the pool's out-of-fold ensemble, unchanged),
 4. replays the rules and the 3 saved final PPO agents on both priors (same detector, same people),
 5. reports perception and search metrics for 7 vs 15 models, with a paired photo bootstrap.
@@ -68,7 +68,7 @@ def concat(a: EpisodeData, b: EpisodeData) -> EpisodeData:
 
 
 def search(data: EpisodeData) -> pd.DataFrame:
-    """Rules (CNN detector) and the 3 final PPO agents on the test photos with people, as in notebook 07."""
+    """Rules (CNN detector) and the 3 final PPO agents on the test photos with people, as in notebook 06."""
     labels, tr = data.cell_people, data.fold != LOCKBOX
     idx = np.flatnonzero((data.fold == LOCKBOX) & (data.n_people > 0))
     rows = []
@@ -129,7 +129,7 @@ def main() -> None:
 
     full = EpisodeData(locked.ids, locked.fold, prior15.astype(np.float32), locked.det_logit, locked.det_cal_logit,
                        locked.det_thr, locked.person_cells, locked.n_people,
-                       {**locked.meta, "overview_tag": "ov25_cnx_ens3 (all 15 fold models, TTA; notebook 12 retrain)",
+                       {**locked.meta, "overview_tag": "ov25_cnx_ens3 (all 15 fold models, TTA; notebook 02c retrain)",
                         "overview_missing_checkpoints": []}, prior_std=sd15.astype(np.float32))
     OUT.mkdir(parents=True, exist_ok=True)
     full.save(OUT / "test_episodes_ov2_full15.npz")
@@ -151,7 +151,7 @@ def main() -> None:
     S = pd.concat(rows, ignore_index=True)
     S.to_csv(OUT / "search.csv.gz", index=False)
 
-    # check the replay on the locked prior against the numbers notebook 07 logged
+    # check the replay on the locked prior against the numbers notebook 06 logged
     base = pd.read_csv(REPO / "results" / "test" / "baselines_test.csv.gz").query("detector == 'cnn'")
     ref = base.groupby(["policy", "level"]).share_found.mean()
     from sar import rl_eval as E
@@ -160,7 +160,7 @@ def main() -> None:
     gp = got.groupby(["policy", "level", "image_id"]).share_found.mean().groupby(["policy", "level"]).mean()
     replay_err = max(max(abs(gp[(q, L)] - ref[(q, L)]) for q in RULES for L in LEVELS),
                      max(abs(gp[("ppo", L)] - ref_ppo[L]) for L in LEVELS))
-    print(f"replay on the locked prior vs notebook 07: max abs diff in mean share {replay_err:.2e}")
+    print(f"replay on the locked prior vs notebook 06: max abs diff in mean share {replay_err:.2e}")
 
     rng = np.random.default_rng(0)
     pp = {n: per_photo(S[S.prior == n]) for n in ("models7", "models15")}

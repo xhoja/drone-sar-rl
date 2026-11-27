@@ -298,8 +298,8 @@ def search_with_prior(data, prior_logit_cal: np.ndarray, ids, levels=(16, 24, 32
                       policies=("greedy_overview", "greedy_distance", "greedy_posterior"), log=lambda *a: None):
     """Share of people found by the greedy baselines when the episodes' overview prior is replaced.
 
-    data: EpisodeData (notebook 05); prior_logit_cal: (N, rows, cols) calibrated logits aligned to ``ids``.
-    Everything else (detector, people, belief model fitted on the other folds) stays as in notebook 05.
+    data: EpisodeData (notebook 04); prior_logit_cal: (N, rows, cols) calibrated logits aligned to ``ids``.
+    Everything else (detector, people, belief model fitted on the other folds) stays as in notebook 04.
     Returns the episode DataFrame of evaluate_baselines for photos with people.
     """
     from sar.baselines import baseline_policies, evaluate_baselines

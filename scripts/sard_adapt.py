@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SARD with a few local labels: how much of the zero-shot loss can the detector win back?
 
-The zero-shot run (scripts/sard_eval.py, notebook 10) showed that the overview prior and the search
+The zero-shot run (scripts/sard_eval.py, notebook 08) showed that the overview prior and the search
 transfer to SARD but the detector does not: at the threshold frozen on HERIDAL it fires on only about
 half of SARD's people. Two adaptations, both on the native framing, both judged on the SAME held-out
 half of SARD:
@@ -9,13 +9,13 @@ half of SARD:
   recal     (fixes A + B) keep the HERIDAL detector; on 11 labelled video blocks (~250 frames) re-set the
             5%-FPR threshold and refit the Platt scaling that turns its logits into the belief map's
             probabilities. Laptop, seconds.
-  finetune  (fix C) fine-tune the 5 HERIDAL detector folds on 31 other labelled blocks (notebook 11, Colab),
+  finetune  (fix C) fine-tune the 5 HERIDAL detector folds on 31 other labelled blocks (notebook 08b, Colab),
             early-stop, threshold and Platt on the same 11 calibration blocks.
 
 Split (by 25-frame video block, so near-duplicate frames never cross it): the 84 blocks in video order,
 odd ranks = TEST (42 blocks, never used to fit anything), even ranks = ADAPT; of these every 4th
 (rank % 8 == 0, 11 blocks) = CALIB, the rest (31 blocks) = TRAIN (fine-tuning only). Nothing else
-changes: same overview prior, belief model, PPO agents and rules as notebooks 07 and 10.
+changes: same overview prior, belief model, PPO agents and rules as notebooks 06 and 10.
 
     python scripts/sard_adapt.py split
     python scripts/sard_adapt.py search --variant zero_shot     # baseline on the test half
@@ -23,7 +23,7 @@ changes: same overview prior, belief model, PPO agents and rules as notebooks 07
     python scripts/sard_adapt.py search --variant finetune      # needs results/sard/adapt/finetune_logits.npz
     python scripts/sard_adapt.py summarize
 
-Reads   data/processed/sard_native.npz, results/sard/adapt/finetune_logits.npz (from notebook 11)
+Reads   data/processed/sard_native.npz, results/sard/adapt/finetune_logits.npz (from notebook 08b)
 Writes  results/sard/adapt/{split.json, search_<variant>.csv.gz, perception.csv, search_table.csv, summary.json}
 """
 from __future__ import annotations

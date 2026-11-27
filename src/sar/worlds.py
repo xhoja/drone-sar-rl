@@ -1,6 +1,6 @@
-"""Harder search worlds for notebook 06b (v3 extension A, RQ6: when does learning pay off?).
+"""Harder search worlds for notebook 05b (v3 extension A, RQ6: when does learning pay off?).
 
-The base world of notebooks 05/06 (one photo, 6x8 cells, static people, reward = share found) is
+The base world of notebooks 04/05 (one photo, 6x8 cells, static people, reward = share found) is
 easy for a greedy rule: oracle gap .03-.10, and residual PPO ends up identical to greedy-posterior.
 Each world below changes one thing a real search has and the base world lacks:
 

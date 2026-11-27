@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-person appearance features from box-prompted SAM masks (v3, extension D, notebook 08).
+"""Per-person appearance features from box-prompted SAM masks (v3, extension D, notebook 07).
 
 HERIDAL has boxes only. For every person in the training pool (the test lockbox is not used), a
 square window around the box is cut from the full-resolution photo and Segment Anything (ViT-B,

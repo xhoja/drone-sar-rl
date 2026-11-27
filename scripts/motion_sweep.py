@@ -1,13 +1,13 @@
 """Motion-rate sweep: how does the learning gain depend on how much people move?
 
-The moving-people world (06b/06c) was run at one rate, 0.05 moves per battery
+The moving-people world (05b/05c) was run at one rate, 0.05 moves per battery
 unit. This script repeats the comparison at several rates with everything else
-fixed (found-aware belief for every strategy, the PPO settings of notebook 06,
+fixed (found-aware belief for every strategy, the PPO settings of notebook 05,
 folds 1-4 x seeds 0-2, 300k steps), so the learning gain becomes a curve:
 rate 0 is the static world with the found-aware belief, larger rates make a
 checked cell go stale faster.
 
-Rate 0.05 is not re-run: its results come from notebook 06c
+Rate 0.05 is not re-run: its results come from notebook 05c
 (results/planners/A3, results/rl_planners/b_ppo_fa).
 
     python scripts/motion_sweep.py run        # resumable; finished parts are skipped

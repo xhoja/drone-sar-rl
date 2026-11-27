@@ -3,12 +3,12 @@
 
 Scenes (one decision per frame; every photo is searched only by models that never saw it, see sar.demo):
 
-    base   lawnmower | greedy-posterior | PPO (notebook 06; test photos: notebook 07)      static world
-    a3     lawnmower | greedy-posterior (found-aware) | distilled+PPO (06c; 07 §9)         people move
-    alt    greedy-posterior | scan-greedy | PPO-scan (06d; 07 §10)                         altitude, --scan-cost s
+    base   lawnmower | greedy-posterior | PPO (notebook 05; test photos: notebook 06)      static world
+    a3     lawnmower | greedy-posterior (found-aware) | distilled+PPO (05c; 06 §9)         people move
+    alt    greedy-posterior | scan-greedy | PPO-scan (05d; 06 §10)                         altitude, --scan-cost s
 
 --split pool: photos of the 5-fold pool, each searched by the agent of its own held-out fold.
---split test: the 101 lockbox photos, searched by the final agents of notebook 07 (needs 07 run).
+--split test: the 101 lockbox photos, searched by the final agents of notebook 06 (needs 07 run).
 Photos: --ids, or --pick best (the --n photos with 2-6 people where the learned agent gains most over the
 reference rule and is not worse than any rule; labelled "best") or --pick typical (random, seed 0, no
 selection on outcome). Background: the 128x96 overview the drone plans from, or the full photo with
@@ -88,7 +88,7 @@ def main() -> None:
 
     demo = Demo(REPO)
     if args.split == "test" and not demo.has_test:
-        ap.error("--split test needs notebook 07 (results/test/episodes_pool_and_test.npz and the final agents)")
+        ap.error("--split test needs notebook 06 (results/test/episodes_pool_and_test.npz and the final agents)")
     picks = pick_photos(demo, args)
     args.out.mkdir(parents=True, exist_ok=True)
     world = WORLD_NAMES[args.scene] + (f", scan hover cost {args.scan_cost:g}" if args.scene == "alt" else "")

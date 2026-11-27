@@ -16,15 +16,15 @@ skipped, so an interrupted grid resumes. CPU only; one core per run.
     python scripts/train_rl.py --tag e12_ppo_unc --algo ppo --uncertainty --episodes data/processed/episodes_ov2u.npz
     # raw overview pixels as extra input (needs data/processed/overviews_128x96.npz from build_overviews.py)
     python scripts/train_rl.py --tag ppo_pixels --algo ppo --pixels --eval-folds 1 2 3 4 --seeds 0 1 2
-    # harder worlds (notebook 06b): mosaic episodes + levels, time-critical reward, moving people
+    # harder worlds (notebook 05b): mosaic episodes + levels, time-critical reward, moving people
     python scripts/train_rl.py --tag a1_ppo --algo ppo --episodes data/processed/episodes_mosaic.npz --levels 64 96 128
     python scripts/train_rl.py --tag a2_ppo --algo ppo --tau 25
     python scripts/train_rl.py --tag a3_ppo --algo ppo --move-rate 0.05
-    # planners (notebook 06c): found-aware belief; PPO fine-tuning of a distilled policy
+    # planners (notebook 05c): found-aware belief; PPO fine-tuning of a distilled policy
     python scripts/train_rl.py --tag b_ppo_fa --algo ppo --move-rate 0.05 --found-aware
     python scripts/train_rl.py --tag b_ppo_ft --algo ppo --move-rate 0.05 --found-aware \
         --init-from 'results/planners/distill/fold{fold}_seed{seed}/model.pt'
-    # altitude action (notebook 06d): block scans at hover cost 2, block logits start as ScanGreedy(kappa0)
+    # altitude action (notebook 05d): block scans at hover cost 2, block logits start as ScanGreedy(kappa0)
     python scripts/train_rl.py --tag c_ppo_s2 --algo ppo --scan-cost 2 --kappa0 1 --episodes data/processed/episodes_ov2.npz
 """
 
@@ -84,13 +84,13 @@ def main() -> None:
     ap.add_argument("--levels", type=int, nargs="+", default=None, help="battery levels (lawnmower cells on the episodes' grid)")
     ap.add_argument("--tau", type=float, default=None, help="A2: time-critical reward exp(-battery used / tau)")
     ap.add_argument("--move-rate", type=float, default=None, help="A3: people move, rate per battery unit")
-    ap.add_argument("--found-aware", action="store_true", help="06c: a cell where the detector fired returns to the base rate")
+    ap.add_argument("--found-aware", action="store_true", help="05c: a cell where the detector fired returns to the base rate")
     ap.add_argument("--init-from", default=None,
-                    help="06c: GridNet state dict to initialise the PPO encoder; {fold} and {seed} are filled in")
-    ap.add_argument("--scan-cost", type=float, default=None, help="06d: altitude action, hover cost of a 2x2 block scan")
-    ap.add_argument("--kappa0", type=float, default=None, help="06d: start weight of the scan rule in the block logits")
+                    help="05c: GridNet state dict to initialise the PPO encoder; {fold} and {seed} are filled in")
+    ap.add_argument("--scan-cost", type=float, default=None, help="05d: altitude action, hover cost of a 2x2 block scan")
+    ap.add_argument("--kappa0", type=float, default=None, help="05d: start weight of the scan rule in the block logits")
     ap.add_argument("--blocks", type=Path, default=REPO / "results" / "block_detector" / "blk_r18" / "oof.npz",
-                    help="06d: block-detector out-of-fold scores (notebook 03c)")
+                    help="05d: block-detector out-of-fold scores (notebook 03c)")
     ap.add_argument("--eval-every", type=int, default=None)
     ap.add_argument("--jobs", type=int, default=max(1, min(8, (mp.cpu_count() or 2) - 1)))
     ap.add_argument("--episodes", type=Path, default=REPO / "data" / "processed" / "episodes.npz")

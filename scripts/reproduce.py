@@ -60,7 +60,7 @@ CV_FOLDS = (1, 2, 3, 4)
 A3 = {"move_rate": 0.05, "found_aware": True}
 TOL = 0.0011  # report numbers have 3 decimals; allow a last-digit rounding difference
 POOL_EP = PROC / "episodes_ov2.npz"
-ALL_EP = R / "test" / "episodes_pool_and_test.npz"  # pool + test photos (fold 5), written by notebook 07
+ALL_EP = R / "test" / "episodes_pool_and_test.npz"  # pool + test photos (fold 5), written by notebook 06
 
 
 def clean_ids() -> set:

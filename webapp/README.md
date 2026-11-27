@@ -6,7 +6,7 @@ environment and agents (`src/sar`), so every route in the browser is a route the
 | Page | What it does |
 |---|---|
 | `/` | Landing: the question, headline numbers, a 3D search playing in the background |
-| `/app#mission` | **Test missions**: pick one of the 101 locked test photos, a world (static / people move / altitude) and a battery; lawnmower, the best rule and the final agent of notebook 07 fly it on three side-by-side 2D maps (belief heat, numbered route, green = found, red ✕ = false alarm; 3D view behind a toggle). Below: drone-camera crop of each look, people found vs. battery against the test-set mean curves, scoreboard, how typical the photo is, and how the overview model and detector did on it. Charts are interactive (crosshair tooltip, click to seek, legend toggles, hover links to the maps) |
+| `/app#mission` | **Test missions**: pick one of the 101 locked test photos, a world (static / people move / altitude) and a battery; lawnmower, the best rule and the final agent of notebook 06 fly it on three side-by-side 2D maps (belief heat, numbered route, green = found, red ✕ = false alarm; 3D view behind a toggle). Below: drone-camera crop of each look, people found vs. battery against the test-set mean curves, scoreboard, how typical the photo is, and how the overview model and detector did on it. Charts are interactive (crosshair tooltip, click to seek, legend toggles, hover links to the maps) |
 | `/app#analyze` | **Analyse a photo**: one click on a sample (8 locked-test photos) or upload your own; the overview model and the cell detector run live (same pipeline as `scripts/score_test.py`), then the agents plan a flight. Shows detections and a gallery of the cells where the detector fires, not "people found" (no labels on a new photo) |
 | `/app#play` | **You fly**: you pick the cells; people stay hidden until found; at the end you are compared with the rule and the agent on the same photo |
 | `/about` | Method, every metric (CV vs. test: ROC-AUC, AP, balanced accuracy, why plain accuracy misleads), search results, limitations |
@@ -34,29 +34,29 @@ Download them with `python scripts/reproduce.py weights` (Hugging Face), or copy
 
 ```
 webapp/models/overview/ov25_cnx/fold0.pt ... fold4.pt      # ConvNeXt-T overview, seed 0
-webapp/models/overview/ov25_cnx_s1/fold0.pt ... fold4.pt  # seed 1 (folds 2 to 4 retrained in notebook 12)
-webapp/models/overview/ov25_cnx_s2/fold0.pt ... fold4.pt  # seed 2 (retrained in notebook 12)
+webapp/models/overview/ov25_cnx_s1/fold0.pt ... fold4.pt  # seed 1 (folds 2 to 4 retrained in notebook 02c)
+webapp/models/overview/ov25_cnx_s2/fold0.pt ... fold4.pt  # seed 2 (retrained in notebook 02c)
 webapp/models/detector/fold0.pt ... fold4.pt               # from checkpoints/detector/r18_centre/
-webapp/models/detector_sard/fold0.pt ... fold4.pt          # optional, from MyDrive/drone-sar-rl/sard_finetune/ (notebook 11)
+webapp/models/detector_sard/fold0.pt ... fold4.pt          # optional, from MyDrive/drone-sar-rl/sard_finetune/ (notebook 08b)
 ```
 
 Without them the app runs everything except upload mode (`/api/meta` reports `"upload": false`).
 
 Two upload modes. **Quick**: the 5 seed-0 overview models and the 5 detector folds without flip averaging; on 40
 test photos its prior correlates 0.98 with the full one (within-image AUC 0.975 vs. 0.980). **Full ensemble**:
-all 15 overview models and the 5 detector folds with 4-flip TTA, the planned test pipeline. The locked test of notebook 07
+all 15 overview models and the 5 detector folds with 4-flip TTA, the planned test pipeline. The locked test of notebook 06
 used the 7 overview models that survived; with those 7 the app reproduces the committed test prior to 1e-5, and the 8
-retrained ones (notebook 12) give the 15-model robustness check in `results/test/full_prior/`.
+retrained ones (notebook 02c) give the 15-model robustness check in `results/test/full_prior/`.
 
 **Speed.** Inference runs on the Apple-silicon GPU (MPS) when there is one, else CPU (`SAR_DEVICE=cpu|mps|cuda`
 overrides). Per photo: quick 0.5 s, full 1.7 s with 15 overview models on an M-series Mac (CPU with 7 models: 5.4 s / 22.9 s); MPS logits equal the CPU
 ones to 1e-5. On a GPU the page ticks "Full ensemble" by default.
 
 **Detector switch** (shown when `webapp/models/detector_sard/` holds all 5 folds): *HERIDAL* is the frozen detector
-of the locked test; *SARD-adapted* is the same 5 folds fine-tuned on 31 SARD video blocks (notebook 11), with the
+of the locked test; *SARD-adapted* is the same 5 folds fine-tuned on 31 SARD video blocks (notebook 08b), with the
 threshold (5 % false alarms) and Platt scaling fitted on the 11 SARD calibration blocks
 (`results/sard/adapt/summary.json`). Use it for photos from other cameras and altitudes. The overview prior stays the
-HERIDAL ensemble (it transferred to SARD unchanged). Check: on 6 SARD frames the app's logits match notebook 11's
+HERIDAL ensemble (it transferred to SARD unchanged). Check: on 6 SARD frames the app's logits match notebook 08b's
 to 0.005 (Colab used fp16 autocast) and the fire/no-fire decision agrees on every cell. Example: `gss1955.jpg` from
 a held-out SARD block, 5 cells with people: HERIDAL detector 0 hits, SARD-adapted 5 hits + 1 false alarm.
 
@@ -73,7 +73,7 @@ Drive `results_sync/webapp_photos.zip`):
 - `python scripts/webapp_metrics.py` recomputes `webapp/metrics.json` from committed results.
 - `python scripts/webapp_curves.py` (about 20 s) flies every strategy on all test photos through `/api/search` and
   writes `webapp/curves.json` (mean share found vs. battery used, per world and battery); its final values reproduce
-  the notebook 07 table (checked in `tests/test_webapp.py`).
+  the notebook 06 table (checked in `tests/test_webapp.py`).
 - Strategy colours are checked with a colour-vision validator against the dark panel (lawnmower amber, greedy green,
   scan-greedy blue, agent pink); names always sit next to the colour.
 ### Online version (static Space, free): https://huggingface.co/spaces/xhoja/drone-sar-mission-control

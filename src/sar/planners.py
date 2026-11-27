@@ -1,6 +1,6 @@
-"""Planners for the search environment (v3 extension B, notebook 06c).
+"""Planners for the search environment (v3 extension B, notebook 05c).
 
-Notebook 06b showed that the one-step rollout of notebook 06 fails when people move: it plans as if
+Notebook 05b showed that the one-step rollout of notebook 05 fails when people move: it plans as if
 they stood still. The planners here use the same random-walk model as the environment (and as the
 belief map), so they plan *with* the movement:
 

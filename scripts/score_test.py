@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score the lockbox test photos with the frozen models and write the test episodes (notebook 07).
+"""Score the lockbox test photos with the frozen models and write the test episodes (notebook 06).
 
 Nothing is trained or tuned here. Every model was chosen on the training pool only:
 - overview prior: the chosen v2 ensemble (results/overview_v2/choice_v2.json, ConvNeXt-T, 3 seeds).

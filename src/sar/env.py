@@ -18,7 +18,7 @@ One episode = one HERIDAL photo seen as a 6x8 grid of 500x500 px cells.
   evaluation metric), -step_penalty per visit, -fa_penalty per false alarm.
 - **Several budgets.** ``battery_choices`` draws the battery of each episode from a list, so one
   agent can learn all levels; the ``budget`` channel tells it which one it has.
-- **Uncertainty** (optional ``uncertainty`` channel, v3 extension E, notebook 06e): the spread of the
+- **Uncertainty** (optional ``uncertainty`` channel, v3 extension E, notebook 05e): the spread of the
   overview ensemble's logits for the cell (``EpisodeData.prior_std``, calibrated-logit units), i.e.
   how much the three overview seeds disagree. Static over the episode, like the prior.
 - **Belief map** (optional observation channel and the greedy-posterior baseline): starts at the
@@ -26,18 +26,18 @@ One episode = one HERIDAL photo seen as a 6x8 grid of 500x500 px cells.
   probability by Bayes' rule in odds form, and the 8 neighbours are moved by the empirical
   co-occurrence lift (people come in groups), see :class:`BeliefModel`.
 
-- **Harder worlds** (v3 extension A, notebook 06b). The grid size is read from the episodes, so a
+- **Harder worlds** (v3 extension A, notebook 05b). The grid size is read from the episodes, so a
   2x2 photo mosaic (12x16 cells, :func:`sar.worlds.make_mosaics`) runs in the same environment (A1).
   ``tau`` makes the search time-critical: a find at battery used b is worth exp(-b/tau) (A2).
   ``move_rate`` makes people move: after every visit each person not yet found steps to a random
   one of its 8 neighbouring cells with probability 1 - exp(-move_rate * battery spent), revisits are
   allowed, the detector's outcome follows the people, and the belief map is diffused with the same
-  random walk (A3). ``found_aware`` (notebook 06c): a visit where the detector fires resolves the
+  random walk (A3). ``found_aware`` (notebook 05c): a visit where the detector fires resolves the
   cell (the drone finds everyone there, or sees a false alarm), so its belief returns to the base
   rate (without it, a found person or a false alarm keeps the cell's belief high and greedy rules
   keep revisiting it).
 
-- **Altitude action** (v3 extension C, notebook 06d). With ``scan_cost`` set, the drone can also climb
+- **Altitude action** (v3 extension C, notebook 05d). With ``scan_cost`` set, the drone can also climb
   and **scan a 2x2 block** of cells at mid altitude (the 6x8 grid has 3x4 blocks): actions 0..47 are
   low visits as before, actions 48..59 scans. A scan costs ``scan_cost`` plus the flight to the
   block centre and leaves the drone there. The block detector of notebook 03c returns its calibrated,
@@ -62,7 +62,7 @@ ROWS, COLS = 6, 8
 HOME = (-0.5, -0.5)
 CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery")
 ALL_CHANNELS = CHANNELS + ("budget", "uncertainty")
-# altitude action (notebook 06d), all broadcast to the block's four cells: scanned (block scanned),
+# altitude action (notebook 05d), all broadcast to the block's four cells: scanned (block scanned),
 # scan_q (block detector's calibrated probability once scanned, else 0), scan_reachable (scan allowed now),
 # scan_cost (cost of scanning the block now / initial battery)
 SCAN_CHANNELS = ("scanned", "scan_q", "scan_reachable", "scan_cost")
@@ -378,7 +378,7 @@ class BeliefModel:
     base_rate: float = 0.03
     lift_pos: float = 1.0
     lift_neg: float = 1.0
-    block_base_rate: float = 0.1  # share of positive 2x2 blocks (altitude action, notebook 06d)
+    block_base_rate: float = 0.1  # share of positive 2x2 blocks (altitude action, notebook 05d)
 
     @classmethod
     def fit(cls, labels: np.ndarray) -> "BeliefModel":

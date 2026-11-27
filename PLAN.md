@@ -28,7 +28,7 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Extra baselines | Centre-first (EDA: people cluster mid-frame) and greedy-with-distance (score − λ·distance, λ tuned on val) so RL is compared with the strongest simple heuristics | 2026-11-03 |
 | Data storage on Colab | Only the zip on Drive (free Drive is 15 GB); extract to `/content/data/raw` each session | 2026-11-02 |
 | Nested CV for supervised models | Outer fold k = held-out evaluation; inner fold (k+1) mod 5 = early stopping; remaining 3 folds = training. Out-of-fold predictions are therefore never touched by any training or stopping decision. The 5 outer models form the ensemble used on test | 2026-11-03 |
-| Evaluation protocol (v2) | **Test set is a lockbox**: read once, at the end, by `07_final_test`. Every training run is evaluated on held-out validation data automatically; tuning uses validation only. Supervised models use **site-grouped 5-fold cross-validation** (no site in two folds); RL is tuned on one held-out site group | 2026-11-03 (proposed) |
+| Evaluation protocol (v2) | **Test set is a lockbox**: read once, at the end, by `06_final_test`. Every training run is evaluated on held-out validation data automatically; tuning uses validation only. Supervised models use **site-grouped 5-fold cross-validation** (no site in two folds); RL is tuned on one held-out site group | 2026-11-03 (proposed) |
 | Out-of-fold features for RL | Detector and overview scores fed to RL for a training image must come from the fold model that did **not** train on that image (out-of-fold predictions). Otherwise RL learns to trust over-confident scores and collapses on test | 2026-11-03 (proposed) |
 | Final supervised models | 5-fold ensemble (mean of fold models) + flip test-time augmentation; ensemble spread doubles as an uncertainty estimate | 2026-11-03 (proposed) |
 | **Official test set is contaminated** | Notebook 01 (2026-11-03): 75 of 101 test photos have an image-hash twin in train (median distance 0 bits), and 64 have a train photo with the same people within 10 px, i.e. the same photo annotated twice. Test codes GRO = train GOR and MOB = train BLA, so only BLI and CAB are truly unseen sites. Duplicates never cross our CV folds. **Decision:** primary test numbers on the de-duplicated subset `data/processed/test_clean.json` (26 photos / 156 people after box match + hash check, notebook 02; box match alone left 37 / 204), secondary on the full official test only for comparison with published HERIDAL results, clearly flagged; CV out-of-fold results (1,546 photos) reported as the main evidence | 2026-11-03 (**accepted**) |
@@ -49,21 +49,21 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Proposal abstract | One page, five required fields, Option D: <https://claude.ai/artifact/NgGBVKohL2jJB1DtL4j3Hr> | 2026-11-09 |
 
 | Overview prior v2 | ConvNeXt-T, overlap25 labels, TTA, 3-seed ensemble (`02b`): greedy share .766 → .894; frozen (logit mixes gave no gain) | 2026-11-11 |
-| RL on prior v2 (`06`) | PPO .825 / .900 / .916 ties every greedy rule and the rollout planner (no Holm-significant difference); makes greedy-posterior's choices on ~790/817 photos. Belief map, raw pixels, longer training add nothing; without the greedy term −.05 to −.08. Oracle gap .10 / .05 / .03 | 2026-11-12 |
-| Lockbox notebook (`07`) | Built and smoke-tested (`score_test.py` + local RL part); **not run** until the v3 extensions below are frozen, so the test set is read once for everything | 2026-11-12 |
+| RL on prior v2 (`05`) | PPO .825 / .900 / .916 ties every greedy rule and the rollout planner (no Holm-significant difference); makes greedy-posterior's choices on ~790/817 photos. Belief map, raw pixels, longer training add nothing; without the greedy term −.05 to −.08. Oracle gap .10 / .05 / .03 | 2026-11-12 |
+| Lockbox notebook (`06`) | Built and smoke-tested (`score_test.py` + local RL part); **not run** until the v3 extensions below are frozen, so the test set is read once for everything | 2026-11-12 |
 | **v3 scope** | The null result becomes the question: *when does learning beat hand-written search and planning?* Extensions A (harder worlds), B (planner ladder + distillation), C (altitude action), D (findability), E (uncertainty channel), G (demo). See §7b | 2026-11-12 |
-| Found-aware belief; `06c` ladder | 06b's A3 gain came from the rules' belief keeping resolved cells (found people, false alarms) high. With `found_aware=True` greedy-posterior beats PPO (.769 vs .740 at battery 24). `06c` runs on that corrected world: greedy, movement-aware rollout, MCTS 64/256/1024 (settings on fold 0), PPO-FA, distilled teacher (BC + DAgger, teacher ≤ 15 ms/decision) and distilled + PPO; all 817 photos of folds 1–4 | 2026-11-17 |
-| `06c` result | Like-for-like (found-aware belief for all), movement-aware rollout and MCTS-64/256/1024 tie corrected greedy (Holm p = 1) at 2.7–56 ms per decision; PPO-FA beats it (+.009/+.012/+.023, sig.); distilled MCTS ties its teacher; distilled + PPO best (.724/.800/.814), n.s. vs PPO-FA. Planners dropped; PPO-FA and distilled + PPO go to `07` as A3 agents | 2026-11-17 |
-| Lockbox run (`07`) | Test opened once for every agent; test prior = 7 of 15 overview models (8 checkpoints not saved; retrained in `12`, bit-exact, full-15 re-run moves PPO ≤ 0.008, conclusions unchanged). Static: learned ≈ greedy ≈ 2× lawnmower; moving: PPO-FA ahead, n.s. after Holm (best p = 0.17) | 2026-11-19 |
+| Found-aware belief; `05c` ladder | 05b's A3 gain came from the rules' belief keeping resolved cells (found people, false alarms) high. With `found_aware=True` greedy-posterior beats PPO (.769 vs .740 at battery 24). `05c` runs on that corrected world: greedy, movement-aware rollout, MCTS 64/256/1024 (settings on fold 0), PPO-FA, distilled teacher (BC + DAgger, teacher ≤ 15 ms/decision) and distilled + PPO; all 817 photos of folds 1–4 | 2026-11-17 |
+| `05c` result | Like-for-like (found-aware belief for all), movement-aware rollout and MCTS-64/256/1024 tie corrected greedy (Holm p = 1) at 2.7–56 ms per decision; PPO-FA beats it (+.009/+.012/+.023, sig.); distilled MCTS ties its teacher; distilled + PPO best (.724/.800/.814), n.s. vs PPO-FA. Planners dropped; PPO-FA and distilled + PPO go to `06` as A3 agents | 2026-11-17 |
+| Lockbox run (`06`) | Test opened once for every agent; test prior = 7 of 15 overview models (8 checkpoints not saved; retrained in `02c`, bit-exact, full-15 re-run moves PPO ≤ 0.008, conclusions unchanged). Static: learned ≈ greedy ≈ 2× lawnmower; moving: PPO-FA ahead, n.s. after Holm (best p = 0.17) | 2026-11-19 |
 | Greedy agreement | Static PPO picks greedy-posterior's cell in 99 % of decisions (96 % test); moving agents override it in 24–50 %, and the overrides carry the gain | 2026-11-25 |
-| YOLO (`04`) | Tiled YOLO11s, fold 0 only, exploratory (after the lockbox): cell AP .793 vs .832 for the ResNet-18, same within-photo ranking; detector choice holds | 2026-11-26 |
+| YOLO (`03d`) | Tiled YOLO11s, fold 0 only, exploratory (after the lockbox): cell AP .793 vs .832 for the ResNet-18, same within-photo ranking; detector choice holds | 2026-11-26 |
 | Post-review checks | TOST equivalence (±0.01), test bootstrap intervals, motion-rate sweep (inverted U: gain only at slow movement 0.025–0.05), false-alarm audit (precision ≥ .69), pooled threshold (gaps move ≤ .005); fair-chance PPO skipped (existing runs answer it) | 2026-11-26 |
 | Reproducibility | `scripts/reproduce.py`: Table 2 (90 numbers), rules (54), 69 saved agents and 6 analysis scripts all reproduce; 329 weight files in the HF model repo (342 since 27 Nov, with the 8 retrained overview folds and the 5 SARD detector folds) `xhoja/drone-sar-weights` (private) | 2026-11-26 |
-| SARD (`10`) | Zero-shot second dataset, frozen everything, native + 2×2 mosaic framings, 84-block bootstrap: prior transfers (AUC .944), detector recall .49–.58 at the frozen threshold; every strategy comparison keeps its sign, PPO = greedy-posterior within .002 | 2026-11-27 |
-| SARD adaptation (`11`) | Zero-shot rule lifted on purpose to test the diagnosis. Block split 31 train / 11 calib / 42 test. Recal (threshold + Platt on calib): recall .48 → .65, AP unchanged, PPO @32 .47 → .64. Fine-tune 5 detector folds on train (6–8 epochs, early stop on calib AP): AP .55 → .92, recall .95 at 5 % FPR, PPO @32 .95 (oracle .98; +.48, CI .39–.56). Planner unchanged; detector was the whole gap | 2026-11-27 |
-| Lost checkpoints (`12`) | 8 overview folds retrained on T4, OOF max abs diff 0.0 vs originals. Test re-run with all 15 (robustness only, locked numbers kept): prior AUC .973 → .975, PPO moves ≤ .008, every strategy ≤ .026, all CIs of the change include 0, PPO still = greedy-posterior | 2026-11-27 |
+| SARD (`08`) | Zero-shot second dataset, frozen everything, native + 2×2 mosaic framings, 84-block bootstrap: prior transfers (AUC .944), detector recall .49–.58 at the frozen threshold; every strategy comparison keeps its sign, PPO = greedy-posterior within .002 | 2026-11-27 |
+| SARD adaptation (`08b`) | Zero-shot rule lifted on purpose to test the diagnosis. Block split 31 train / 11 calib / 42 test. Recal (threshold + Platt on calib): recall .48 → .65, AP unchanged, PPO @32 .47 → .64. Fine-tune 5 detector folds on train (6–8 epochs, early stop on calib AP): AP .55 → .92, recall .95 at 5 % FPR, PPO @32 .95 (oracle .98; +.48, CI .39–.56). Planner unchanged; detector was the whole gap | 2026-11-27 |
+| Lost checkpoints (`02c`) | 8 overview folds retrained on T4, OOF max abs diff 0.0 vs originals. Test re-run with all 15 (robustness only, locked numbers kept): prior AUC .973 → .975, PPO moves ≤ .008, every strategy ≤ .026, all CIs of the change include 0, PPO still = greedy-posterior | 2026-11-27 |
 
-**Pending:** nothing experimental (SARD external validation `10` and few-label adaptation `11` done 27 Nov; report updated). The web app is an optional extra and runs locally.
+**Pending:** nothing experimental (SARD external validation `08` and few-label adaptation `08b` done 27 Nov; report updated). The web app is an optional extra and runs locally.
 
 ---
 
@@ -108,7 +108,7 @@ Contribution: VAS-style active search on real wilderness SAR imagery, with a tra
 
 ## 4. Evaluation protocol: how we train, test and tune without fooling ourselves
 
-1. **Three levels of data.** Train folds (fit) → validation fold (tune, early-stop, choose) → test lockbox (report once). "Test after every training" means: every run is automatically scored on its **validation fold**; the real test set is opened only by `07_final_test`, once, with frozen code.
+1. **Three levels of data.** Train folds (fit) → validation fold (tune, early-stop, choose) → test lockbox (report once). "Test after every training" means: every run is automatically scored on its **validation fold**; the real test set is opened only by `06_final_test`, once, with frozen code.
 2. **Site-grouped 5-fold CV** for every supervised model: the 13 train sites are split into 5 folds balanced by image count (ZRI's crowds kept in one fold), fixed seed, committed as `data/processed/folds.json`. Every number is mean ± std over folds. This removes neighbour-frame leakage and mimics the unseen test sites.
 3. **RL** trains on the sites of folds 1–4 and is tuned on fold 0 (held-out sites); detector/overview inputs are out-of-fold predictions.
 4. **The loop after every training run:** score on validation → compare with the previous best in the run registry → look at the error gallery (worst false positives/negatives) → change **one** thing → rerun. Every run appends a row to `results/runs.csv` (run id, git commit, config, fold, seed, train metric, val metric, train–val gap, minutes).
@@ -174,15 +174,15 @@ Ordered by expected gain per hour. Each lever is tried on validation folds and k
 SAM masks are generated from the ground-truth boxes (no mask labels exist), checked by eye on a sample of 50, and used for analysis and figures, not as training targets. Segmentation as a trained model is not planned: with box-only labels it would add cost without answering a research question.
 
 ### 7b. v3 extensions (decided 2026-11-12)
-Every extension uses the same frozen perception (overview prior v2, ResNet-18 detector) and the same cross-fitted protocol as `06` (tune on fold 0, report folds 1–4 × 3 seeds, paired tests with Holm). The lockbox (`07`) evaluates the chosen agent of each extension once, after all of them are frozen.
+Every extension uses the same frozen perception (overview prior v2, ResNet-18 detector) and the same cross-fitted protocol as `05` (tune on fold 0, report folds 1–4 × 3 seeds, paired tests with Holm). The lockbox (`06`) evaluates the chosen agent of each extension once, after all of them are frozen.
 
 | Id | Extension | What changes | Notebook |
 |---|---|---|---|
-| E | Uncertainty channel | Spread of the overview ensemble per cell (3 seeds OOF; 15 fold models on test) as an extra observation plane | `06` §12 |
-| A | Harder worlds | (A1) 2×2 photo mosaic = 12×16 grid, battery scaled; (A2) time-critical reward: a find at battery used b is worth exp(−b/τ); (A3) moving person: random walk between visits, belief diffused accordingly. Oracle gap, RL vs. greedy vs. rollout per world | `06b` |
-| B | Planner ladder | Monte-Carlo tree search on the belief (POMCP-style, sampled people from the belief); imitation of rollout/MCTS (behaviour cloning + DAgger) then PPO fine-tuning; quality vs. decision time | `06c` |
-| C | Altitude action | Second detector on 2×2-cell blocks at half resolution (mid altitude, nested 5-fold, `03c`); action set = 48 low visits + 12 block scans (cheaper per area, coarser); a find still needs a low visit | `03c`, `06d` |
-| D | Findability | SAM box-prompted masks; person area, contrast, local clutter vs. overview score, detector score and found-rate (logistic model, per-site) | `08` |
+| E | Uncertainty channel | Spread of the overview ensemble per cell (3 seeds OOF; 15 fold models on test) as an extra observation plane | `05` §12 |
+| A | Harder worlds | (A1) 2×2 photo mosaic = 12×16 grid, battery scaled; (A2) time-critical reward: a find at battery used b is worth exp(−b/τ); (A3) moving person: random walk between visits, belief diffused accordingly. Oracle gap, RL vs. greedy vs. rollout per world | `05b` |
+| B | Planner ladder | Monte-Carlo tree search on the belief (POMCP-style, sampled people from the belief); imitation of rollout/MCTS (behaviour cloning + DAgger) then PPO fine-tuning; quality vs. decision time | `05c` |
+| C | Altitude action | Second detector on 2×2-cell blocks at half resolution (mid altitude, nested 5-fold, `03c`); action set = 48 low visits + 12 block scans (cheaper per area, coarser); a find still needs a low visit | `03c`, `05d` |
+| D | Findability | SAM box-prompted masks; person area, contrast, local clutter vs. overview score, detector score and found-rate (logistic model, per-site) | `07` |
 | G | Demo | Gradio app + GIFs: lawnmower / greedy / RL side by side on test photos, belief map live | `09` |
 
 ---
@@ -213,23 +213,23 @@ Every extension uses the same frozen perception (overview prior v2, ResNet-18 de
 | `00_colab_setup` | GPU, Drive, clone, installs, data |
 | `01_data_cleaning_preprocessing` | Audit, cleaning, duplicates, labels, folds, overviews, patches (§3) |
 | `02_overview_model` | 5-fold overview model, size choice, calibration, learning curve, Grad-CAM |
+| `02b_overview_v2` | Stronger overview prior (ConvNeXt-T ensemble) |
+| `02c_overview_checkpoints` | Retrains the 8 lost overview fold models (bit-exact); with `scripts/test_full_prior.py`: locked test re-run on the full 15-model prior |
 | `03_cell_detector` | ResNet-18 vs. scratch, toolkit ablations, thresholds, error gallery, OOF scores |
 | `03b_detector_overfitting` | Generalisation audit of the detector |
 | `03c_block_detector` (v3) | Mid-altitude block detector for the altitude action |
-| `04_yolo_detector` (tier 2) | Tiled YOLO, AP, cell scores |
-| `05_environment_baselines` | Env tests, baselines on validation, battery levels |
-| `02b_overview_v2` | Stronger overview prior (ConvNeXt-T ensemble) |
-| `06_rl_training` | PPO + REINFORCE tuning, 3 seeds, curves, ablations (spread plane moved to `06e`) |
-| `06b_harder_worlds` (v3) | Mosaic, time-critical, moving person |
-| `06c_planners` (v3) | MCTS, imitation + PPO fine-tuning |
-| `06d_altitude` (v3) | Altitude action |
-| `06e_uncertainty` (v3) | Overview-ensemble spread: information test, greedy-UCB, PPO + spread plane (E12) |
-| `07_final_test` | Lockbox: every final model once on test, tables, CIs, Wilcoxon |
-| `08_explain_findability` | Grad-CAM, SAM masks, RQ5 analysis |
+| `03d_yolo_detector` (tier 2) | Tiled YOLO, AP, cell scores |
+| `04_environment_baselines` | Env tests, baselines on validation, battery levels |
+| `05_rl_training` | PPO + REINFORCE tuning, 3 seeds, curves, ablations (spread plane moved to `05e`) |
+| `05b_harder_worlds` (v3) | Mosaic, time-critical, moving person |
+| `05c_planners` (v3) | MCTS, imitation + PPO fine-tuning |
+| `05d_altitude` (v3) | Altitude action |
+| `05e_uncertainty` (v3) | Overview-ensemble spread: information test, greedy-UCB, PPO + spread plane (E12) |
+| `06_final_test` | Lockbox: every final model once on test, tables, CIs, Wilcoxon |
+| `07_findability` (v3) | SAM masks, findability features, RQ5 analysis |
+| `08_sard_validation` | Zero-shot external validation on SARD |
+| `08b_sard_finetune` | Detector fine-tuned on 31 SARD blocks (with `scripts/sard_adapt.py`: zero-shot vs. recal vs. fine-tune) |
 | `09_demo` | Gradio app + GIFs |
-| `10_sard_validation` | Zero-shot external validation on SARD |
-| `11_sard_finetune` | Detector fine-tuned on 31 SARD blocks (with `scripts/sard_adapt.py`: zero-shot vs. recal vs. fine-tune) |
-| `12_overview_checkpoints` | Retrains the 8 lost overview fold models (bit-exact); with `scripts/test_full_prior.py`: locked test re-run on the full 15-model prior |
 
 Each notebook ends with a "What we tried → what we changed" table copied from `results/runs.csv`. Week-1 notebooks (`week1_overview_gate`, `week1_overview_sweep`) and their scripts/results are in `archive/week1/`.
 
@@ -241,25 +241,25 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] Data cleaning, test contamination check, site-grouped folds (`01`)
 - [x] Overview model, size choice, calibration, Grad-CAM, learning curve (`02`)
 - [x] Cell detector, label rules, focal + hard negatives (`03`); generalisation audit (`03b`)
-- [x] Environment, battery levels, 7 baselines + rollout planner (`05`)
-- [x] RL: tuning, cross-fitted PPO + REINFORCE × 3 seeds, ablations, paired tests (`06`)
+- [x] Environment, battery levels, 7 baselines + rollout planner (`04`)
+- [x] RL: tuning, cross-fitted PPO + REINFORCE × 3 seeds, ablations, paired tests (`05`)
 - [x] Proposal abstract (one page)
 
 ### Week of 9–15 Nov
-- [x] Overview prior v2 (`02b`); `05` and `06` rerun on it, pixel ablation, findings (12 Nov)
-- [x] `07` built and smoke-tested (not run)
-- [x] Build `03c` (block detector) and `08` (SAM) → user runs both on Colab T4 (both run + findings 13 Nov)
-- [x] E: uncertainty channel: `06e_uncertainty` run 17 Nov (clean negative)
-- [x] A: `06b` harder worlds: run 17 Nov (A1/A2 tie; A3 PPO win traced to a belief flaw, fixed in 06c)
+- [x] Overview prior v2 (`02b`); `04` and `05` rerun on it, pixel ablation, findings (12 Nov)
+- [x] `06` built and smoke-tested (not run)
+- [x] Build `03c` (block detector) and `07` (SAM) → user runs both on Colab T4 (both run + findings 13 Nov)
+- [x] E: uncertainty channel: `05e_uncertainty` run 17 Nov (clean negative)
+- [x] A: `05b` harder worlds: run 17 Nov (A1/A2 tie; A3 PPO win traced to a belief flaw, fixed in 05c)
 
 ### Week of 16–22 Nov
-- [x] A: finish `06b`
-- [x] B: `06c` planners + distillation: run locally 17 Nov (~4 h); learning beats corrected greedy in A3, planners tie
-- [x] C: `06d` altitude environment + agent: run 18 Nov (~2.7 h local); clean negative: scans never beat greedy at s ∈ {0.5, 1, 2}; PPO-scan beats its base rule but not greedy
-- [x] D: `08` analysis (run + findings 13 Nov)
+- [x] A: finish `05b`
+- [x] B: `05c` planners + distillation: run locally 17 Nov (~4 h); learning beats corrected greedy in A3, planners tie
+- [x] C: `05d` altitude environment + agent: run 18 Nov (~2.7 h local); clean negative: scans never beat greedy at s ∈ {0.5, 1, 2}; PPO-scan beats its base rule but not greedy
+- [x] D: `07` analysis (run + findings 13 Nov)
 
 ### Week of 23–29 Nov: lockbox test
-- [x] Extend `07` / `score_test.py` to the v3 agents (A3, altitude, block detector; uncertainty dropped after `06e`), freeze, run once (19 Nov; test prior = 7 of 15 fold models)
+- [x] Extend `06` / `score_test.py` to the v3 agents (A3, altitude, block detector; uncertainty dropped after `05e`), freeze, run once (19 Nov; test prior = 7 of 15 fold models)
 - [x] G: `09` Gradio demo + GIFs (19 Nov; GIFs on full photos via Colab, app in demo/app.py)
 
 ### Week of 30 Nov–6 Dec: report and slides

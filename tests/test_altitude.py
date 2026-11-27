@@ -1,4 +1,4 @@
-"""Altitude action (v3 extension C, notebook 06d): block scans in the search environment and the agents."""
+"""Altitude action (v3 extension C, notebook 05d): block scans in the search environment and the agents."""
 
 import numpy as np
 import pytest

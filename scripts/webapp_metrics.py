@@ -2,12 +2,12 @@
 """Headline numbers for the web app (landing + about page) -> webapp/metrics.json.
 
 Everything is recomputed from committed results, cross-validation (out-of-fold, unseen sites) next to
-the locked test set of notebook 07:
+the locked test set of notebook 06:
   models : overview prior (within-image and pooled ROC-AUC, recall@8), cell detector and block detector
            (ROC-AUC, AP, accuracy, balanced accuracy, recall, false-positive rate, and the accuracy of
            answering "no person" everywhere, which shows why accuracy misleads at 3-10 % positives)
   search : share of people found per strategy at batteries 16 / 24 / 32 (CV folds 1-4; test full / clean)
-  sard   : second dataset (notebooks 10-11): zero-shot transfer, then recalibrated and fine-tuned detectors,
+  sard   : second dataset (notebooks 08-08b): zero-shot transfer, then recalibrated and fine-tuned detectors,
            all judged on the 42 held-out SARD video blocks (results/sard/adapt/)
 
     python scripts/webapp_metrics.py
@@ -128,7 +128,7 @@ def main() -> None:
            "a3_cv": {"greedy_posterior": [0.713, 0.769, 0.782], "ppo_fa": [0.722, 0.781, 0.804], "distilled+ppo": [0.724, 0.800, 0.814]},
            "data": {"pool_photos": int(len(pool)), "test_photos": int(len(test)), "test_people": int(test.n_people.sum()),
                     "clean_test_photos": len(clean), "grid": [6, 8], "duplicates_found": 75},
-           "notes": {"a3_cv": "notebook 06c, folds 1-4, Holm-significant; test: same sign, not significant after Holm (07 §11)",
+           "notes": {"a3_cv": "notebook 05c, folds 1-4, Holm-significant; test: same sign, not significant after Holm (06 §11)",
                      "test_prior": "mean of 7 of the 15 overview fold models (8 checkpoints never saved)"}}
     (REPO / "webapp" / "metrics.json").write_text(json.dumps(out, indent=1))
     print(json.dumps({k: out["search"][k]["ppo"] for k in ("cv", "test_full", "test_clean")}),

@@ -79,7 +79,7 @@ def fig_training():
 
 def fig_learning_gain():
     """Learned agent minus best hand-written rule, battery 24, cross-validated (folds 1-4) and test (101 photos).
-    Values: README tables of 06, 06b, 06c, 06d and 07 (results/rl_ov2, rl_worlds, rl_planners, rl_altitude, test)."""
+    Values: README tables of 05, 05b, 05c, 05d and 06 (results/rl_ov2, rl_worlds, rl_planners, rl_altitude, test)."""
     rows = [  # label, CV diff, significant in CV, test diff (None = not run on test)
         ("static world (PPO)", 0.900 - 0.903, False, 0.938 - 0.956),
         ("4x area, 12x16 grid", 0.880 - 0.885, False, None),

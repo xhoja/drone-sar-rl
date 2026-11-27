@@ -68,7 +68,7 @@ def rates(d: EpisodeData, mask: np.ndarray) -> dict:
 
 
 def concat(a: EpisodeData, b: EpisodeData) -> EpisodeData:
-    """Pool + test episodes in one object (test photos get fold LOCKBOX), as in notebook 07."""
+    """Pool + test episodes in one object (test photos get fold LOCKBOX), as in notebook 06."""
     out = EpisodeData.__new__(EpisodeData)
     for k, v in a.__dict__.items():
         w = b.__dict__[k]

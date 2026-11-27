@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score planners in a world, cross-fitted over folds, with decision times; notebook 06c.
+"""Score planners in a world, cross-fitted over folds, with decision times; notebook 05c.
 
 For photos of fold f the belief model and the detector rates come from the other folds. One episode
 per (photo with people, battery level). Each planner's episodes go to

@@ -2,7 +2,7 @@
 
 For every world (static, moving people, altitude at each scan cost) and battery level, every strategy the
 app shows is flown on all 101 locked test photos through the app's own /api/search route (the real env
-and the final agents of notebook 07). Per photo, share found = found / people (photos without people are
+and the final agents of notebook 06). Per photo, share found = found / people (photos without people are
 skipped, as in the notebooks); the curve is its mean on a 41-point grid of battery used / battery.
 The final values reproduce the test-set table (webapp/metrics.json), which the script checks.
 

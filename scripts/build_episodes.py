@@ -7,7 +7,7 @@ Inputs (all out-of-fold, so no photo is scored by a model that trained on it):
                    5%-FPR thresholds in its metrics.json; tag defaults to results/detector/choice.json
 - people           HERIDAL VOC boxes -> cells holding >= 25% of each person's box
 
-Output: data/processed/episodes.npz (about 1 MB, committed, so notebooks 05-06 and RL run anywhere,
+Output: data/processed/episodes.npz (about 1 MB, committed, so notebooks 04-05 and RL run anywhere,
 also on a laptop CPU without the dataset).
 
     python scripts/build_episodes.py --root /content/data/raw

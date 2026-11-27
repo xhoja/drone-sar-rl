@@ -2,7 +2,7 @@
 """Bundle the web app for a Hugging Face Space (Docker SDK) and optionally upload it.
 
 The bundle holds only what the running app reads: the code (src/sar, webapp/), the five final agents of
-notebook 07 (seed 0), the pool and test episodes, block scores, two result summaries, JPEG thumbnails of
+notebook 06 (seed 0), the pool and test episodes, block scores, two result summaries, JPEG thumbnails of
 the 101 test photos (instead of the 61 MB overview file) and, if present, the upload-mode weights in
 webapp/models/. Uploading uses huggingface_hub (large files are handled without git-lfs).
 

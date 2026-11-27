@@ -1,4 +1,4 @@
-"""Harder worlds of notebook 06b: photo mosaics (A1), time-critical reward (A2), moving people (A3)."""
+"""Harder worlds of notebook 05b: photo mosaics (A1), time-critical reward (A2), moving people (A3)."""
 import numpy as np
 import pytest
 

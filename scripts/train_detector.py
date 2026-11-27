@@ -172,7 +172,7 @@ def main() -> None:
     np.savez_compressed(out / "oof.npz", logits=oof.reshape(-1, ROWS, COLS), logits_calibrated=cal.reshape(-1, ROWS, COLS),
                         ids=ids.astype(str), fold=fold[:: ROWS * COLS], centre=cells.centre.values.reshape(-1, ROWS, COLS),
                         overlap25=y_eval.reshape(-1, ROWS, COLS))
-    if args.ckpt_dir is not None:  # a copy on Drive, so notebooks 04-07 can recover it without the export zip
+    if args.ckpt_dir is not None:  # a copy on Drive, so notebooks 03d-06 can recover it without the export zip
         import shutil
 
         final = args.ckpt_dir / args.tag / "final"

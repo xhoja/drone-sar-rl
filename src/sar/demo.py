@@ -2,14 +2,14 @@
 
 Every photo is searched only by models that never saw it:
 
-* a pool photo of fold f: the PPO agent trained with fold f held out (notebooks 06, 06c, 06d), and a
+* a pool photo of fold f: the PPO agent trained with fold f held out (notebooks 05, 05c, 05d), and a
   belief map fitted on the other folds;
-* a test photo (fold 5, the lockbox of notebook 07): the final agent trained on all five pool folds, and
+* a test photo (fold 5, the lockbox of notebook 06): the final agent trained on all five pool folds, and
   a belief map fitted on the whole pool.
 
-Worlds: ``base`` (static, notebook 06), ``a3`` (people move, found-aware belief, notebook 06c; the learned
+Worlds: ``base`` (static, notebook 05), ``a3`` (people move, found-aware belief, notebook 05c; the learned
 agent is PPO warm-started from the distilled MCTS planner) and ``alt`` (altitude action with block scans,
-notebook 06d, one agent per scan hover cost).
+notebook 05d, one agent per scan hover cost).
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class Setup:
 
 
 def _concat(a: EpisodeData, b: EpisodeData) -> EpisodeData:
-    """Pool + test episodes in one EpisodeData (person slots padded), as notebook 07 §3."""
+    """Pool + test episodes in one EpisodeData (person slots padded), as notebook 06 §3."""
     slots = max(a.person_cells.shape[1], b.person_cells.shape[1])
     pad = lambda pc: np.concatenate([pc, np.zeros((len(pc), slots - pc.shape[1]) + pc.shape[2:], bool)], 1)  # noqa: E731
     return EpisodeData(np.concatenate([a.ids, b.ids]), np.concatenate([a.fold, b.fold]),
@@ -59,9 +59,9 @@ class Demo:
         res, proc = self.repo / "results", self.repo / "data" / "processed"
         pool = EpisodeData.load(proc / "episodes_ov2.npz")
         pool_blk = res / "block_detector" / "blk_r18" / "oof.npz"
-        test_ep, test_blk = proc / "test_episodes_ov2.npz", proc / "test_blocks.npz"  # notebook 07
+        test_ep, test_blk = proc / "test_episodes_ov2.npz", proc / "test_blocks.npz"  # notebook 06
         self.has_test = test_ep.exists() and test_blk.exists() and self.run_dir("base", LOCKBOX)[0].exists()
-        if self.has_test:  # pool folds 0-4 + test fold 5, exactly as notebook 07 §3 builds them
+        if self.has_test:  # pool folds 0-4 + test fold 5, exactly as notebook 06 §3 builds them
             test = EpisodeData.load(test_ep)
             self.data = _concat(pool, test)
             self.clean = set(test.meta.get("clean_ids", []))
@@ -76,7 +76,7 @@ class Demo:
             self.data, self.clean = pool, set()
             self.data.attach_blocks(pool_blk)
         self.pos = {str(i): k for k, i in enumerate(self.data.ids)}
-        # pool folds with a held-out agent (fold 0 was the tuning fold in 06/06c/06d: no agent held it out)
+        # pool folds with a held-out agent (fold 0 was the tuning fold in 05/05c/05d: no agent held it out)
         self.pool_folds = sorted(f for f in set(int(x) for x in self.data.fold) - {LOCKBOX}
                                  if self.run_dir("base", f)[0].exists())
         self.overview_path = proc / "overviews_128x96.npz"
@@ -87,7 +87,7 @@ class Demo:
 
     # ---- photos ---------------------------------------------------------------------------------
     def photos(self, split: str) -> list[str]:
-        """Photo ids with at least one person; split = "test" (lockbox, needs notebook 07) or "pool" (folds with an agent)."""
+        """Photo ids with at least one person; split = "test" (lockbox, needs notebook 06) or "pool" (folds with an agent)."""
         f = self.data.fold
         keep = (f == LOCKBOX) if split == "test" else np.isin(f, self.pool_folds)
         return [str(i) for i in self.data.ids[keep & (self.data.n_people > 0)]]

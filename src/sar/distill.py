@@ -1,6 +1,6 @@
-"""Learning to plan (v3 extension B, notebook 06c): distil a planner into the RL network.
+"""Learning to plan (v3 extension B, notebook 05c): distil a planner into the RL network.
 
-The student is the same GridNet as the RL agents of notebook 06 (residual: it starts as the
+The student is the same GridNet as the RL agents of notebook 05 (residual: it starts as the
 greedy-posterior rule). Training = behaviour cloning on the teacher's choices, then DAgger
 (Ross et al., 2011): the student flies, the teacher labels every state the student reaches, and the
 student is retrained on all labels so far. This fixes the distribution shift of plain cloning (the

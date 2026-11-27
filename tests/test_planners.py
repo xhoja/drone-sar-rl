@@ -1,4 +1,4 @@
-"""Planners and distillation of notebook 06c."""
+"""Planners and distillation of notebook 05c."""
 import numpy as np
 import pytest
 

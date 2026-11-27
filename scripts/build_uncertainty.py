@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add the overview ensemble's spread to the search episodes (v3, extension E, notebook 06e).
+"""Add the overview ensemble's spread to the search episodes (v3, extension E, notebook 05e).
 
 The overview prior v2 is a mean of three ConvNeXt-T seeds (notebook 02b). For every training-pool
 photo each seed has an out-of-fold logit per cell (results/overview_v2/<tag>/oof.npz; in each

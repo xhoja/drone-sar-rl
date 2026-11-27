@@ -1,4 +1,4 @@
-"""Reinforcement-learning agents for the search environment (notebook 06).
+"""Reinforcement-learning agents for the search environment (notebook 05).
 
 Two learners share one network so that differences come from the learning algorithm, not the model:
 
@@ -13,7 +13,7 @@ broadcast back to every cell; one small 1x1 MLP, shared by all cells, turns [cel
 features, context] into that cell's logit. The value head reads the context. About 25k parameters.
 A first version with a linear head over all flattened cell features (position-specific weights)
 memorised training photos (train share .58 vs held-out .40 at 300k steps); weight sharing over
-cells is the fix (notebook 06, section 2).
+cells is the fix (notebook 05, section 2).
 
 One agent covers all three battery levels: the battery of each training episode is drawn from the
 three levels and the ``budget`` observation plane tells the agent which one it has.
@@ -40,8 +40,8 @@ LEVELS = (16, 24, 32)
 RL_CHANNELS = ("prior", "belief", "visited", "outcome", "position", "reachable", "cost", "battery", "budget")
 NO_BELIEF = tuple(c for c in RL_CHANNELS if c != "belief")  # E6 ablation
 WITH_PIXELS = RL_CHANNELS + ("pixels",)  # raw-overview ablation: does the policy find cues the prior missed?
-WITH_UNC = RL_CHANNELS + ("uncertainty",)  # E12: overview-ensemble spread as an extra plane (notebook 06e)
-WITH_SCANS = RL_CHANNELS + SCAN_CHANNELS  # altitude action (notebook 06d): 48 cell logits + 12 block logits
+WITH_UNC = RL_CHANNELS + ("uncertainty",)  # E12: overview-ensemble spread as an extra plane (notebook 05e)
+WITH_SCANS = RL_CHANNELS + SCAN_CHANNELS  # altitude action (notebook 05d): 48 cell logits + 12 block logits
 
 
 class PixelEncoder(nn.Module):
@@ -87,13 +87,13 @@ class RLConfig:
     # network
     residual: bool = True  # logits = beta * log(belief / cost) + learned correction (starts as greedy-posterior)
     beta0: float = 5.0
-    # harder worlds (notebook 06b): time-critical reward exp(-battery used / tau); moving people
+    # harder worlds (notebook 05b): time-critical reward exp(-battery used / tau); moving people
     tau: float | None = None
     move_rate: float = 0.0
-    # notebook 06c: found-aware belief (a cell where the detector fired returns to the base rate); warm start
+    # notebook 05c: found-aware belief (a cell where the detector fired returns to the base rate); warm start
     found_aware: bool = False
     init_from: str | None = None  # GridNet state dict (e.g. a distilled policy); its encoder initialises PPO
-    # notebook 06d: altitude action (scan 2x2 blocks); kappa0 = start weight of the scan rule in the block logits
+    # notebook 05d: altitude action (scan 2x2 blocks); kappa0 = start weight of the scan rule in the block logits
     scan_cost: float | None = None
     kappa0: float = 1.0
     # bookkeeping
@@ -124,7 +124,7 @@ class GridEncoder(nn.Module):
     acts as a softened greedy-posterior rule, and RL learns only the corrections (residual policy
     learning; Silver et al., 2018; Johannink et al., 2019).
 
-    Altitude action (channels include the scan planes, notebook 06d): a second 1x1 MLP scores every
+    Altitude action (channels include the scan planes, notebook 05d): a second 1x1 MLP scores every
     cell for scanning and the four scores of a 2x2 block are averaged into the block's logit, so the
     output has rows*cols + (rows/2)*(cols/2) action logits. With residual=True the block logit adds
     beta * log(kappa * m_j / s_j), m_j = 1 - prod(1 - b_i) over the block's unvisited cells and s_j the
@@ -458,7 +458,7 @@ def run(data: EpisodeData, cfg: RLConfig, eval_fold: int, out: Path, train_folds
     train_folds = [f for f in folds if f != eval_fold] if train_folds is None else list(train_folds)
     tr = episode_indices(data, train_folds, cfg.include_empty)
     ev = episode_indices(data, [eval_fold], include_empty=False)
-    if "eval_groupings" in data.meta:  # photo mosaics (06b): score only the fixed evaluation groupings
+    if "eval_groupings" in data.meta:  # photo mosaics (05b): score only the fixed evaluation groupings
         ev = ev[np.isin(np.char.partition(data.ids[ev].astype(str), ":")[:, 0],
                         [f"g{g}" for g in data.meta["eval_groupings"]])]
     belief = BeliefModel.fit(data.cell_people[np.isin(data.fold, train_folds)])

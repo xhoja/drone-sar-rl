@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Distil a planner into the RL network (BC + DAgger), one run per (held-out fold, seed); notebook 06c.
+"""Distil a planner into the RL network (BC + DAgger), one run per (held-out fold, seed); notebook 05c.
 
 Results go to results/planners/distill/fold<k>_seed<s>/ (model.pt is gitignored). Finished runs are
 skipped. The student's environment matches the PPO runs (same channels, levels, world flags).

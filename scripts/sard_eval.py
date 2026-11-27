@@ -5,7 +5,7 @@ SARD (Sambolek & Ivasic-Kos, University of Rijeka; CC BY 4.0, Zenodo record 2403
 10.21227/ahxm-k331): 1,981 labelled 1920x1080 frames from 35 minutes of drone video of actors
 standing, walking, sitting and lying in grass, quarries, roads and forest shade.
 
-Everything is frozen from the HERIDAL pipeline of notebook 07: the 7 overview models and 5 detector
+Everything is frozen from the HERIDAL pipeline of notebook 06: the 7 overview models and 5 detector
 folds with flip averaging, the Platt scalings fitted on the HERIDAL pool, the frozen detector
 threshold, the belief model fitted on the pool labels, and the final test agents (PPO trained on all
 five pool folds). Only the photos change.
@@ -21,7 +21,7 @@ blocks of 25 consecutive frame numbers (a mosaic belongs to the block of its fir
     python scripts/sard_eval.py score --framing native  [--device mps]   # ~25 min on an M-series GPU
     python scripts/sard_eval.py score --framing mosaic                   # ~12 min
     python scripts/sard_eval.py search --framing native                  # rules + PPO + oracle
-    python scripts/sard_eval.py summarize                                # block-bootstrap tables (~35 min); figure in notebook 10
+    python scripts/sard_eval.py summarize                                # block-bootstrap tables (~35 min); figure in notebook 08
 
 Reads   data/raw/sard/SARD/*.jpg, sard_person_labels.csv; webapp/models (weights, see weights/)
 Writes  data/processed/sard_<framing>.npz (episode file), results/sard/*
@@ -184,7 +184,7 @@ def stage_score(args) -> None:
 # ---------------------------------------------------------------------------
 
 def concat(a, b):
-    """Pool + SARD episodes in one object, person slots padded (same as notebook 07)."""
+    """Pool + SARD episodes in one object, person slots padded (same as notebook 06)."""
     from sar.env import EpisodeData
 
     s = max(a.person_cells.shape[1], b.person_cells.shape[1])

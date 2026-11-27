@@ -27,7 +27,7 @@ matplotlib==3.11.2
 seaborn==0.13.2
 imageio==2.38.0           # search-path GIFs
 
-# Tiled YOLO detector (notebook 04 only; AGPL-3.0, academic use)
+# Tiled YOLO detector (notebook 03d only; AGPL-3.0, academic use)
 ultralytics==8.4.182
 
 # Demo

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tiled YOLO person detector with the same nested site-grouped 5-fold protocol as the CNN detector.
 
-Three steps (notebook 04 runs them; each is resumable because outputs go to Drive):
+Three steps (notebook 03d runs them; each is resumable because outputs go to Drive):
 
     # 1. cut training tiles (all tiles with people + `--empty-per-photo` empty tiles per photo)
     python scripts/train_yolo.py tiles --root /content/data/raw --tiles /content/yolo
@@ -249,7 +249,7 @@ def cmd_collect(args):
     out.mkdir(parents=True, exist_ok=True)
     (out / "metrics.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
     np.savez_compressed(out / "oof.npz", logits=oof, logits_calibrated=cal, ids=np.asarray(ids).astype(str), fold=fold, centre=centre, overlap25=y25)
-    final = work / "final"  # Drive copy: notebooks 05-07 recover it without the export zip
+    final = work / "final"  # Drive copy: notebooks 04-06 recover it without the export zip
     final.mkdir(parents=True, exist_ok=True)
     for name in ("metrics.json", "oof.npz"):
         shutil.copy(out / name, final / name)

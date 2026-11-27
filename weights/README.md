@@ -20,7 +20,7 @@ expects it:
 | Path | What | Files |
 |---|---|---|
 | `webapp/models/detector/fold{0..4}.pt` | Cell detector, ResNet-18, one per outer fold | 5 |
-| `webapp/models/detector_sard/fold{0..4}.pt` | Cell detector fine-tuned on SARD (notebook `11`), one per fold | 5 |
+| `webapp/models/detector_sard/fold{0..4}.pt` | Cell detector fine-tuned on SARD (notebook `08b`), one per fold | 5 |
 | `webapp/models/overview/ov25_cnx/fold{0..4}.pt` | Overview prior, ConvNeXt-T, seed 0 | 5 |
 | `webapp/models/overview/ov25_cnx_s1/fold{0..4}.pt` | Overview prior, ConvNeXt-T, seed 1 | 5 |
 | `webapp/models/overview/ov25_cnx_s2/fold{0..4}.pt` | Overview prior, ConvNeXt-T, seed 2 | 5 |
@@ -31,7 +31,7 @@ expects it:
 
 **Retrained checkpoints.** The overview prior is a 15-model ensemble (3 seeds × 5 folds). Eight
 checkpoints (`ov25_cnx_s1` folds 2–4, `ov25_cnx_s2` folds 0–4) were lost to a full Drive and
-retrained in notebook `12` with the original recipe and seeds; their out-of-fold predictions match
+retrained in notebook `02c` with the original recipe and seeds; their out-of-fold predictions match
 the originals bit for bit. The locked test prior averages the 7 original models; re-running the
 test with all 15 (`scripts/test_full_prior.py`) moves PPO by at most 0.008.
 

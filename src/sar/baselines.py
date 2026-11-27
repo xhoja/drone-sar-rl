@@ -11,14 +11,14 @@ Every policy is a callable ``policy(env) -> action`` that only uses what a real 
 | greedy_overview   | overview probability                                                          |
 | greedy_distance   | overview probability / battery cost (expected people per unit of battery)     |
 | greedy_posterior  | belief-map probability / battery cost                                         |
-| greedy_ucb(k)     | belief shifted by k ensemble spreads, sigmoid(logit b + k*sd) / cost (06e)     |
+| greedy_ucb(k)     | belief shifted by k ensemble spreads, sigmoid(logit b + k*sd) / cost (05e)     |
 | oracle            | undiscovered detectable people / cost (knows the answer; not reachable)       |
 | rollout           | belief + value of a greedy-posterior rollout after the visit (one-step lookahead)|
-| scan_greedy(k)    | altitude world (06d): best low visit b/cost vs best scan k * block mass / scan cost |
-| scan_first(k)     | altitude world (06d): k scans by block mass / scan cost, then greedy-posterior  |
+| scan_greedy(k)    | altitude world (05d): best low visit b/cost vs best scan k * block mass / scan cost |
+| scan_first(k)     | altitude world (05d): k scans by block mass / scan cost, then greedy-posterior  |
 
 ``rollout`` is not part of the seven notebook-05 baselines; it is the strongest non-learned planner,
-added in notebook 06 so that an RL win cannot be explained by "any lookahead would do".
+added in notebook 05 so that an RL win cannot be explained by "any lookahead would do".
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from sar.env import BeliefModel, SearchEnv, lawnmower_battery
 
 
 def _best(score: np.ndarray, mask: np.ndarray) -> int:
-    mask = mask[: len(score)]  # altitude world (06d): cell scores only ever choose among the low visits
+    mask = mask[: len(score)]  # altitude world (05d): cell scores only ever choose among the low visits
     s = np.where(mask, score, -np.inf)
     return int(np.argmax(s))
 
@@ -105,7 +105,7 @@ class GreedyPosterior:
 
 
 class GreedyUCB:
-    """Greedy-posterior with the overview ensemble's spread (v3 extension E, notebook 06e).
+    """Greedy-posterior with the overview ensemble's spread (v3 extension E, notebook 05e).
 
     score = sigmoid(logit(belief) + kappa * prior_std) / cost. kappa > 0 is optimism under
     uncertainty (upper confidence bound: look where the ensemble disagrees), kappa < 0 is caution
@@ -197,7 +197,7 @@ class RolloutPolicy:
 
 
 # ---------------------------------------------------------------------------
-# Altitude action (v3 extension C, notebook 06d): rules that may also scan 2x2 blocks
+# Altitude action (v3 extension C, notebook 05d): rules that may also scan 2x2 blocks
 # ---------------------------------------------------------------------------
 
 
@@ -281,7 +281,7 @@ def found_curve(records: list[dict], grid: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Cross-fitted evaluation of all baselines (notebook 05, scripts/run_baselines.py)
+# Cross-fitted evaluation of all baselines (notebook 04, scripts/run_baselines.py)
 # ---------------------------------------------------------------------------
 
 LEVELS = (16, 24, 32)  # battery levels: the lawnmower covers 1/3, 1/2, 2/3 of the 48 cells
@@ -294,8 +294,8 @@ def evaluate_baselines(data, levels=LEVELS, detectors=("cnn", "oracle"), budget_
     For photos of fold f, the belief model and the centre-first map are fitted on the other folds'
     cell labels, so no baseline sees the labels of the photos it is scored on (the overview and
     detector scores are already out-of-fold). ``policies(train_labels, seed) -> list`` replaces the
-    default seven (notebook 06 adds the rollout planner). ``env_kwargs`` go to SearchEnv (harder worlds of
-    notebook 06b: tau, move_rate); ``indices`` restricts the scored episodes. Levels are lawnmower cell
+    default seven (notebook 05 adds the rollout planner). ``env_kwargs`` go to SearchEnv (harder worlds of
+    notebook 05b: tau, move_rate); ``indices`` restricts the scored episodes. Levels are lawnmower cell
     counts on the episodes' own grid. Returns a pandas DataFrame of episode records with
     columns policy, level, detector, budget_mode, battery, plus SearchEnv.summary() fields.
     """

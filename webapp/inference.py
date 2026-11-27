@@ -1,11 +1,11 @@
 """Upload pipeline for the web app: an aerial photo -> overview prior, cell detector, planned searches.
 
-Exactly the pipeline that scored the test photos (scripts/score_test.py, notebook 07):
+Exactly the pipeline that scored the test photos (scripts/score_test.py, notebook 06):
   overview  : 128x96 overview (sar.data.make_overview) -> mean logit of the overview fold models, 4-flip TTA
               -> Platt scaling fitted on the training pool (test episode meta "platt_overview")
   detector  : 48 cells cropped from the full photo at 256 px, saved as JPEG 92 -> mean logit of the 5 fold
               models with TTA; fires when logit >= the frozen threshold; Platt -> calibrated probability
-  search    : lawnmower, greedy-posterior and the final PPO agent of notebook 07 plan a flight over it
+  search    : lawnmower, greedy-posterior and the final PPO agent of notebook 06 plan a flight over it
               (static world). Nobody knows where the people are on a new photo, so the app reports the
               cells where the detector fires along each route, not "people found".
 
@@ -16,7 +16,7 @@ Weights (not in git; see webapp/README.md):
   webapp/models/overview/<tag>/fold<k>.pt   ConvNeXt-T overview models (ov25_cnx, _s1, _s2: 15)
   webapp/models/detector/fold<k>.pt         ResNet-18 cell detector r18_centre
   webapp/models/detector_sard/fold<k>.pt    optional: the same 5 folds fine-tuned on 31 SARD video blocks
-                                            (notebook 11); threshold + Platt from results/sard/adapt/summary.json
+                                            (notebook 08b); threshold + Platt from results/sard/adapt/summary.json
 
 Detector choice: "heridal" (default, the frozen test pipeline) or "sard" (SARD-adapted, for photos from other
 cameras and altitudes). The overview prior is the HERIDAL ensemble either way: it transferred to SARD unchanged.
@@ -114,7 +114,7 @@ def _load_locked():
 
 
 def _test_meta(D) -> dict:
-    """Platt parameters and the frozen detector threshold, as fixed in notebook 07."""
+    """Platt parameters and the frozen detector threshold, as fixed in notebook 06."""
     from sar.env import EpisodeData
 
     t = EpisodeData.load(D.repo / "data" / "processed" / "test_episodes_ov2.npz")

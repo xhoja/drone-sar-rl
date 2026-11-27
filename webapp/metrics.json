@@ -398,7 +398,7 @@
   "duplicates_found": 75
  },
  "notes": {
-  "a3_cv": "notebook 06c, folds 1-4, Holm-significant; test: same sign, not significant after Holm (07 \u00a711)",
+  "a3_cv": "notebook 05c, folds 1-4, Holm-significant; test: same sign, not significant after Holm (06 \u00a711)",
   "test_prior": "mean of 7 of the 15 overview fold models (8 checkpoints never saved)"
  }
 }

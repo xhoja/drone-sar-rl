@@ -220,7 +220,7 @@ def cell_maps(pid: str) -> dict:
 
     prior     calibrated overview probability per cell (what the drone knows before take-off)
     detector  calibrated cell-detector probability per cell (what a low look would report)
-    fires     cells where the detector fires (logit >= the frozen threshold of notebook 07)
+    fires     cells where the detector fires (logit >= the frozen threshold of notebook 06)
     stats     overview within-photo ROC-AUC, people cells in the 8 highest-prior cells, and the
               detector's confusion counts if every cell were looked at once (48 cells)
     """

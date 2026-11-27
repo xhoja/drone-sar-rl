@@ -1,4 +1,4 @@
-"""Evaluation helpers for notebook 06: collect RL runs, paired comparisons with the baselines, behaviour.
+"""Evaluation helpers for notebook 05: collect RL runs, paired comparisons with the baselines, behaviour.
 
 Unit of analysis = a photo at a battery level. RL results are first averaged over seeds per photo,
 so seeds measure training noise, not extra samples. Comparisons are paired on the same photos:
@@ -18,8 +18,8 @@ from sar.env import COLS, ROWS, lawnmower_battery
 
 KEY = ["image_id", "level"]
 COLS_EP = ["image_id", "fold", "level", "n_people", "found", "share_found", "visits", "battery_used", "false_alarms",
-           "first_find_battery", "survival", "revisits", "moves",  # survival, revisits, moves: harder worlds (06b) only
-           "scans", "scan_battery"]  # altitude action (06d) only
+           "first_find_battery", "survival", "revisits", "moves",  # survival, revisits, moves: harder worlds (05b) only
+           "scans", "scan_battery"]  # altitude action (05d) only
 
 
 def load_runs(root: Path, tag: str) -> pd.DataFrame:
