@@ -4,7 +4,7 @@ Master's project for the Deep Learning & Reinforcement Learning course.
 
 A search drone first sees a wilderness photo from altitude (a blurry overview), then chooses which grid cells to inspect up close under a battery budget that charges for every visit and every metre flown. CNNs trained on real aerial search-and-rescue photos (HERIDAL) estimate where people are; a reinforcement-learning agent (MaskablePPO, compared with REINFORCE) learns the search route. It is compared with the lawnmower sweep used in practice and with centre-first, greedy and oracle strategies.
 
-> **Status (19 Nov 2026):** data (`01`), overview model (`02`, plus a stronger v2 prior in `02b`), cell detector (`03`, plus a generalisation audit in `03b`), search environment and baselines (`05`) and RL agents (`06`) are done and evaluated on unseen sites, all on the v2 prior. Result of `06`: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`), the harder worlds (`06b`: when people move, PPO beats the original rules by 6–8 points, but most of that gain comes from a flaw in the rules' belief), the planner ladder (`06c`: with the corrected belief for everyone, movement-aware planners and MCTS only tie greedy, while PPO beats it by 1–2 points and PPO warm-started from a distilled MCTS planner by up to 3 points), the uncertainty channel (`06e`, a clean negative: the overview ensemble's spread adds nothing), the altitude action (`06d`, a clean negative: block scans carry real information but never pay for their battery; PPO repairs a badly tuned scan rule but not beyond "don't scan") and the findability analysis (`08`). The locked test set (`07`) was opened once, on 19 Nov after all v3 notebooks were frozen, and confirms every cross-validated comparison (the moving-people gain points the same way but is no longer significant on 101 photos). The demo (`09`) shows the searches on test photos: GIFs and report strips in `figures/gifs/`, interactive app in `demo/app.py`. A zero-shot check on a second dataset, SARD (`10`, 27 Nov), keeps every strategy comparison; only the detector loses recall. Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
+> **Status (19 Nov 2026):** data (`01`), overview model (`02`, plus a stronger v2 prior in `02b`), cell detector (`03`, plus a generalisation audit in `03b`), search environment and baselines (`05`) and RL agents (`06`) are done and evaluated on unseen sites, all on the v2 prior. Result of `06`: PPO beats the lawnmower by 25–56 points but ties the greedy rules. This null result is now the question of the **v3 extensions**: *when does learning beat hand-written search and planning?* Done in v3: the mid-altitude block detector (`03c`), the harder worlds (`06b`: when people move, PPO beats the original rules by 6–8 points, but most of that gain comes from a flaw in the rules' belief), the planner ladder (`06c`: with the corrected belief for everyone, movement-aware planners and MCTS only tie greedy, while PPO beats it by 1–2 points and PPO warm-started from a distilled MCTS planner by up to 3 points), the uncertainty channel (`06e`, a clean negative: the overview ensemble's spread adds nothing), the altitude action (`06d`, a clean negative: block scans carry real information but never pay for their battery; PPO repairs a badly tuned scan rule but not beyond "don't scan") and the findability analysis (`08`). The locked test set (`07`) was opened once, on 19 Nov after all v3 notebooks were frozen, and confirms every cross-validated comparison (the moving-people gain points the same way but is no longer significant on 101 photos). The demo (`09`) shows the searches on test photos: GIFs and report strips in `figures/gifs/`, interactive app in `demo/app.py`. A zero-shot check on a second dataset, SARD (`10`, 27 Nov), keeps every strategy comparison; only the detector loses recall. Fine-tuning the detector on 31 labelled SARD video blocks (`11`) wins it back: PPO then finds 0.95 of the people on the held-out SARD blocks (zero-shot 0.47). Research questions, protocol and schedule: [`PLAN.md`](PLAN.md).
 
 ## Key findings (cross-validated on unseen sites, checked once on the locked test set)
 
@@ -16,6 +16,7 @@ A search drone first sees a wilderness photo from altitude (a blurry overview), 
 - **When people move, learning beats the best hand-written rule, by a small margin, and planning does not.** PPO first beat the original rules by 6–8 points, mostly because the rules kept flying back to cells they had already resolved (found people, false alarms); with that flaw in the belief fixed, greedy reaches 0.769 at battery 24 (notebook `06b`). Like-for-like, with the corrected belief for every strategy, PPO still beats corrected greedy (0.781 vs. 0.769, +0.009 to +0.023, significant), and PPO warm-started from a distilled MCTS planner reaches 0.800 (+0.031 / +0.032 at batteries 24 / 32). Movement-aware rollout and MCTS with up to 1,024 simulations only tie greedy, at 50–200× the decision time of the learned agent (notebook `06c`)
 - **The locked test set confirms it.** On 101 unseen test photos, opened once, PPO again finds far more than the lawnmower (0.938 vs. 0.431 at battery 24) and ties the greedy rules; with moving people PPO is again ahead of greedy (+0.012 to +0.030), but on this smaller set the gain is not significant after correction. (notebook `07`)
 - **It also holds on a second dataset, zero-shot.** All frozen models and agents ran unchanged on SARD (drone video from another country and camera, 1,981 frames, 5,669 people). The overview prior transfers (within-image AUC 0.944 vs. 0.947); the detector fires on only about half of the people at the HERIDAL threshold, so shares found drop to 0.46–0.63. Every comparison keeps its sign: greedy and PPO beat the lawnmower by 0.06–0.23, PPO equals greedy-posterior within 0.002. A perception domain shift, not an overfit policy. (notebook `10`)
+- **A few labels fix it.** Fine-tuning only the five detector folds on 730 labelled SARD frames (31 video blocks) lifts detector AP from 0.55 to 0.92 and recall from 0.48 to 0.95 at 5 % false alarms; with the unchanged planner, PPO finds 0.95 of the people on the 42 held-out blocks (oracle 0.98, zero-shot 0.47). Re-fitting only the threshold gets to 0.64. (notebook `11`, `scripts/sard_adapt.py`)
 
 ## Results so far
 
@@ -200,7 +201,24 @@ Every cross-validated comparison keeps its sign. PPO beats the lawnmower by 0.28
 | Greedy-distance | 0.834 / 0.900 / 0.921 | 0.474 / 0.487 / 0.489 | 0.513 / 0.610 / 0.629 |
 | Oracle route (same detector) | 0.938 / 0.947 / 0.947 | 0.492 | 0.653 / 0.663 / 0.663 |
 
-Every comparison keeps its sign: the lawnmower is 0.06–0.23 behind greedy-posterior (all intervals exclude 0), PPO minus greedy-posterior is at most 0.001 in size with every 95 % interval inside ±0.01, and greedy-distance / rollout are slightly ahead (more so on mosaics, where the prior is weaker). The absolute drop is the detector: on native frames even the oracle route finds only 0.49, while greedy-posterior with a perfect detector finds 0.85 / 0.94 / 0.96. **Not overfitting:** the models keep their accuracy on HERIDAL's unseen sites and locked test set, the prior transfers, and the policy (which acts like greedy) adds no error of its own; what fails is the transfer of one detector threshold to another camera, altitude and kind of person (people lying or sitting, seen closer). Recalibrating that threshold on a few SARD frames would be the fix, but would break the zero-shot rule. Full numbers: `results/sard/`, figure `figures/sard/sard_search.png`.
+Every comparison keeps its sign: the lawnmower is 0.06–0.23 behind greedy-posterior (all intervals exclude 0), PPO minus greedy-posterior is at most 0.001 in size with every 95 % interval inside ±0.01, and greedy-distance / rollout are slightly ahead (more so on mosaics, where the prior is weaker). The absolute drop is the detector: on native frames even the oracle route finds only 0.49, while greedy-posterior with a perfect detector finds 0.85 / 0.94 / 0.96. **Not overfitting:** the models keep their accuracy on HERIDAL's unseen sites and locked test set, the prior transfers, and the policy (which acts like greedy) adds no error of its own; what fails is the transfer of one detector threshold to another camera, altitude and kind of person (people lying or sitting, seen closer). Full numbers: `results/sard/`, figure `figures/sard/sard_search.png`.
+
+**Adapting to SARD with a few labels (`11`, `scripts/sard_adapt.py`).** The zero-shot rule is lifted on purpose here, to test the diagnosis above. SARD's 84 native blocks are split once, in video order (`results/sard/adapt/split.json`): **31 train** blocks (730 frames), **11 calib** blocks (258 frames) and **42 test** blocks (993 frames), so near-duplicate frames never cross the split. Three detectors, same frozen prior and agents, judged on the test blocks only:
+- **zero-shot**: HERIDAL threshold and calibration (as in `10`);
+- **recal** (fixes A + B): threshold at 5 % false alarms and Platt scaling re-fitted on the calib blocks; the network is unchanged;
+- **fine-tune** (fix C, notebook `11` on a Colab T4, ~1.5 h): each of the 5 HERIDAL detector folds is fine-tuned on the train blocks (lower learning rates 3e-5 / 3e-4, balanced sampling, early stopping on calib AP after 6–8 epochs; calib AP 0.54–0.65 → 0.87–0.89 per fold), then threshold + Platt re-fitted on calib.
+
+| Test blocks (993 frames) | Zero-shot | Recal | Fine-tune |
+|---|---|---|---|
+| Detector AP / ROC-AUC | 0.546 / 0.889 | 0.546 / 0.889 | **0.916 / 0.989** |
+| Recall (false alarms) | 0.48 (0.02) | 0.65 (0.06) | **0.95** (0.05) |
+| Lawnmower, battery 16 / 24 / 32 | 0.235 / 0.348 / 0.419 | 0.300 / 0.451 / 0.563 | 0.394 / 0.646 / 0.812 |
+| Greedy-posterior | 0.448 / 0.467 / 0.468 | 0.597 / 0.631 / 0.640 | 0.850 / 0.929 / 0.947 |
+| PPO (final agents, 3 seeds) | 0.448 / 0.466 / 0.469 | 0.595 / 0.632 / 0.639 | **0.850 / 0.929 / 0.947** |
+| Greedy-distance | 0.458 / 0.468 / 0.471 | 0.616 / 0.640 / 0.646 | 0.883 / 0.931 / 0.950 |
+| Oracle route (same detector) | 0.474 | 0.653 | 0.978 |
+
+Gain over zero-shot for PPO at battery 32: recal +0.17 (95 % block-bootstrap CI 0.13–0.21), fine-tune **+0.48** (0.39–0.56). Recalibration moves the operating point but not the ranking (AP unchanged); fine-tuning learns SARD's people (lying, sitting, seen closer), so AP jumps and nearly the whole gap to HERIDAL closes without retraining the planner. With a near-perfect detector the ranking of strategies is the HERIDAL one again: PPO = greedy-posterior, greedy-distance slightly ahead, the lawnmower far behind at small batteries. Full numbers: `results/sard/adapt/` (`summary.json`, `perception.csv`, `search_table.csv`, `finetune_history.json`).
 
 ## Web application
 
@@ -230,6 +248,7 @@ All notebooks run on Google Colab (T4) and are committed **with their outputs**,
 | [`08_findability`](notebooks/08_findability.ipynb) | v3: which people are hard to find? SAM masks, contrast, clutter, size vs. prior, detector and search: 77% of misses are search misses (prior), person features do not transfer across sites | executed |
 | [`09_demo`](notebooks/09_demo.ipynb) | Search animations (GIFs + report strips) on test and pool photos, Gradio app (`demo/app.py`): watch three strategies side by side, or search a photo yourself | executed (Colab, full photos) |
 | [`10_sard_validation`](notebooks/10_sard_validation.ipynb) | Zero-shot external validation on SARD (second dataset): frozen perception and agents, native and mosaic framings, block bootstrap; same strategy ranking, PPO = greedy, detector recall halves | executed (local) |
+| [`11_sard_finetune`](notebooks/11_sard_finetune.ipynb) | Few-label adaptation on SARD: the 5 detector folds fine-tuned on 31 SARD blocks (early stopping on 11 calib blocks), cells re-scored; with `scripts/sard_adapt.py` (recal vs. fine-tune, 42 test blocks): AP 0.55 → 0.92, PPO share 0.47 → 0.95 | executed (Colab T4) |
 
 ## Evaluation protocol in one paragraph
 
@@ -260,6 +279,14 @@ python scripts/sard_eval.py search --framing native                # rules + 3 P
 python scripts/sard_eval.py search --framing mosaic
 python scripts/sard_eval.py summarize                              # block-bootstrap intervals, ~35 min
 ```
+**SARD adaptation (`11`):** the fine-tuned logits are committed (`results/sard/adapt/finetune_logits.npz`), so the search part runs locally in a few minutes:
+```bash
+python scripts/sard_adapt.py search --variant zero_shot   # ~1.5 min each
+python scripts/sard_adapt.py search --variant recal
+python scripts/sard_adapt.py search --variant finetune
+python scripts/sard_adapt.py summarize                    # perception table, search table, block-bootstrap gains
+```
+Re-running the fine-tuning itself needs Colab (`11`, T4, ~1.5 h; SARD zip and fold checkpoints cached on Drive).
 
 **Colab:** open a notebook from the GitHub tab (*File → Open notebook → GitHub*) and *Run all*. One-time prerequisites (read-only GitHub token as the Colab secret `GH_TOKEN`) are described at the top of `00_colab_setup`. The HERIDAL zip is cached on Google Drive.
 
@@ -287,7 +314,7 @@ src/sar/        data.py (parsing, labels, folds, overviews, patches) · overview
 scripts/        download_data · make_folds · make_splits · eda · build_overviews · build_patches · build_blocks
                 test_overlap · train_overview · predict_overview_oof · build_uncertainty · train_detector
                 detector_overfit · equivalence (TOST) · test_ci (bootstrap) · threshold_study (pooled threshold) · train_yolo · build_episodes · run_baselines · train_rl · run_planners · distill · findability_features
-                score_test (lockbox scoring) · reproduce (one-command check of every search result) · sard_eval (SARD external validation)
+                score_test (lockbox scoring) · reproduce (one-command check of every search result) · sard_eval (SARD external validation) · sard_adapt (SARD recal / fine-tune comparison)
 notebooks/      executed notebooks, one per stage
 data/processed/ folds.json, splits.json, test_clean.json, episodes.npz, episodes_ov2.npz (committed); overviews, patches, cells.csv (regenerable)
 results/        metrics JSON/CSV per stage and runs.csv     figures/   generated figures per stage

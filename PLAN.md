@@ -1,6 +1,6 @@
 # PLAN: Can a Drone Learn Where to Look? Deep RL for Drone Search-and-Rescue
 
-*Last updated: 2026-11-27 (all experiments done, SARD added; report and slides drafted; see §10). Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
+*Last updated: 2026-11-27 (all experiments done, SARD zero-shot + few-label adaptation added; report and slides drafted; see §10). Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
 
 Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
 
@@ -60,8 +60,9 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Post-review checks | TOST equivalence (±0.01), test bootstrap intervals, motion-rate sweep (inverted U: gain only at slow movement 0.025–0.05), false-alarm audit (precision ≥ .69), pooled threshold (gaps move ≤ .005); fair-chance PPO skipped (existing runs answer it) | 2026-11-26 |
 | Reproducibility | `scripts/reproduce.py`: Table 2 (90 numbers), rules (54), 69 saved agents and 6 analysis scripts all reproduce; 329 weight files in the HF model repo `xhoja/drone-sar-weights` (private) | 2026-11-26 |
 | SARD (`10`) | Zero-shot second dataset, frozen everything, native + 2×2 mosaic framings, 84-block bootstrap: prior transfers (AUC .944), detector recall .49–.58 at the frozen threshold; every strategy comparison keeps its sign, PPO = greedy-posterior within .002 | 2026-11-27 |
+| SARD adaptation (`11`) | Zero-shot rule lifted on purpose to test the diagnosis. Block split 31 train / 11 calib / 42 test. Recal (threshold + Platt on calib): recall .48 → .65, AP unchanged, PPO @32 .47 → .64. Fine-tune 5 detector folds on train (6–8 epochs, early stop on calib AP): AP .55 → .92, recall .95 at 5 % FPR, PPO @32 .95 (oracle .98; +.48, CI .39–.56). Planner unchanged; detector was the whole gap | 2026-11-27 |
 
-**Pending:** nothing experimental (SARD external validation done 27 Nov, notebook `10`). The web app is an optional extra and runs locally.
+**Pending:** nothing experimental (SARD external validation `10` and few-label adaptation `11` done 27 Nov; report updated). The web app is an optional extra and runs locally.
 
 ---
 
@@ -225,6 +226,8 @@ Every extension uses the same frozen perception (overview prior v2, ResNet-18 de
 | `07_final_test` | Lockbox: every final model once on test, tables, CIs, Wilcoxon |
 | `08_explain_findability` | Grad-CAM, SAM masks, RQ5 analysis |
 | `09_demo` | Gradio app + GIFs |
+| `10_sard_validation` | Zero-shot external validation on SARD |
+| `11_sard_finetune` | Detector fine-tuned on 31 SARD blocks (with `scripts/sard_adapt.py`: zero-shot vs. recal vs. fine-tune) |
 
 Each notebook ends with a "What we tried → what we changed" table copied from `results/runs.csv`. Week-1 notebooks (`week1_overview_gate`, `week1_overview_sweep`) and their scripts/results are in `archive/week1/`.
 
