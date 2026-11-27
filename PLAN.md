@@ -54,13 +54,14 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | **v3 scope** | The null result becomes the question: *when does learning beat hand-written search and planning?* Extensions A (harder worlds), B (planner ladder + distillation), C (altitude action), D (findability), E (uncertainty channel), G (demo). See §7b | 2026-11-12 |
 | Found-aware belief; `06c` ladder | 06b's A3 gain came from the rules' belief keeping resolved cells (found people, false alarms) high. With `found_aware=True` greedy-posterior beats PPO (.769 vs .740 at battery 24). `06c` runs on that corrected world: greedy, movement-aware rollout, MCTS 64/256/1024 (settings on fold 0), PPO-FA, distilled teacher (BC + DAgger, teacher ≤ 15 ms/decision) and distilled + PPO; all 817 photos of folds 1–4 | 2026-11-17 |
 | `06c` result | Like-for-like (found-aware belief for all), movement-aware rollout and MCTS-64/256/1024 tie corrected greedy (Holm p = 1) at 2.7–56 ms per decision; PPO-FA beats it (+.009/+.012/+.023, sig.); distilled MCTS ties its teacher; distilled + PPO best (.724/.800/.814), n.s. vs PPO-FA. Planners dropped; PPO-FA and distilled + PPO go to `07` as A3 agents | 2026-11-17 |
-| Lockbox run (`07`) | Test opened once for every agent; test prior = 7 of 15 overview models (8 checkpoints not saved). Static: learned ≈ greedy ≈ 2× lawnmower; moving: PPO-FA ahead, n.s. after Holm (best p = 0.17) | 2026-11-19 |
+| Lockbox run (`07`) | Test opened once for every agent; test prior = 7 of 15 overview models (8 checkpoints not saved; retrained in `12`, bit-exact, full-15 re-run moves PPO ≤ 0.008, conclusions unchanged). Static: learned ≈ greedy ≈ 2× lawnmower; moving: PPO-FA ahead, n.s. after Holm (best p = 0.17) | 2026-11-19 |
 | Greedy agreement | Static PPO picks greedy-posterior's cell in 99 % of decisions (96 % test); moving agents override it in 24–50 %, and the overrides carry the gain | 2026-11-25 |
 | YOLO (`04`) | Tiled YOLO11s, fold 0 only, exploratory (after the lockbox): cell AP .793 vs .832 for the ResNet-18, same within-photo ranking; detector choice holds | 2026-11-26 |
 | Post-review checks | TOST equivalence (±0.01), test bootstrap intervals, motion-rate sweep (inverted U: gain only at slow movement 0.025–0.05), false-alarm audit (precision ≥ .69), pooled threshold (gaps move ≤ .005); fair-chance PPO skipped (existing runs answer it) | 2026-11-26 |
 | Reproducibility | `scripts/reproduce.py`: Table 2 (90 numbers), rules (54), 69 saved agents and 6 analysis scripts all reproduce; 329 weight files in the HF model repo `xhoja/drone-sar-weights` (private) | 2026-11-26 |
 | SARD (`10`) | Zero-shot second dataset, frozen everything, native + 2×2 mosaic framings, 84-block bootstrap: prior transfers (AUC .944), detector recall .49–.58 at the frozen threshold; every strategy comparison keeps its sign, PPO = greedy-posterior within .002 | 2026-11-27 |
 | SARD adaptation (`11`) | Zero-shot rule lifted on purpose to test the diagnosis. Block split 31 train / 11 calib / 42 test. Recal (threshold + Platt on calib): recall .48 → .65, AP unchanged, PPO @32 .47 → .64. Fine-tune 5 detector folds on train (6–8 epochs, early stop on calib AP): AP .55 → .92, recall .95 at 5 % FPR, PPO @32 .95 (oracle .98; +.48, CI .39–.56). Planner unchanged; detector was the whole gap | 2026-11-27 |
+| Lost checkpoints (`12`) | 8 overview folds retrained on T4, OOF max abs diff 0.0 vs originals. Test re-run with all 15 (robustness only, locked numbers kept): prior AUC .973 → .975, PPO moves ≤ .008, every strategy ≤ .026, all CIs of the change include 0, PPO still = greedy-posterior | 2026-11-27 |
 
 **Pending:** nothing experimental (SARD external validation `10` and few-label adaptation `11` done 27 Nov; report updated). The web app is an optional extra and runs locally.
 
@@ -228,6 +229,7 @@ Every extension uses the same frozen perception (overview prior v2, ResNet-18 de
 | `09_demo` | Gradio app + GIFs |
 | `10_sard_validation` | Zero-shot external validation on SARD |
 | `11_sard_finetune` | Detector fine-tuned on 31 SARD blocks (with `scripts/sard_adapt.py`: zero-shot vs. recal vs. fine-tune) |
+| `12_overview_checkpoints` | Retrains the 8 lost overview fold models (bit-exact); with `scripts/test_full_prior.py`: locked test re-run on the full 15-model prior |
 
 Each notebook ends with a "What we tried → what we changed" table copied from `results/runs.csv`. Week-1 notebooks (`week1_overview_gate`, `week1_overview_sweep`) and their scripts/results are in `archive/week1/`.
 
