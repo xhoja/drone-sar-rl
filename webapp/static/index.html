@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drone SAR · Learning Where to Look</title>
+  <title>Can a Drone Learn Where to Look</title>
   <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
   <script src="/static/vendor/tailwind-3.4.5.js"></script>
   <script>tailwind.config = { theme: { extend: { colors: { ink: "#0b1020" }, fontFamily: { sans: ["Inter", "sans-serif"], mono: ["JetBrains Mono", "monospace"] } } } };</script>
@@ -21,45 +21,45 @@
     <div id="hero3d" class="absolute inset-0 opacity-90"></div>
     <div class="absolute inset-0 bg-gradient-to-r from-ink via-ink/70 to-transparent pointer-events-none"></div>
     <div class="relative max-w-6xl mx-auto px-6 pt-20 lg:pt-28 pointer-events-none">
-      <p class="text-sky-400 font-mono text-xs tracking-[.2em] uppercase">Deep learning · Reinforcement learning · Search and rescue</p>
+      <p class="text-sky-400 font-mono text-xs tracking-[.2em] uppercase">Deep learning and reinforcement learning for search and rescue</p>
       <h1 class="mt-4 text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.05] max-w-2xl">Can a drone learn<br>where to look?</h1>
-      <p class="mt-6 text-lg text-slate-300 max-w-xl leading-relaxed">A drone with a limited battery searches aerial photos for missing people. A CNN ranks where people are likely, a second CNN checks each cell up close, and a reinforcement-learning agent decides where to fly next.</p>
+      <p class="mt-6 text-lg text-slate-300 max-w-xl leading-relaxed">A drone with a limited battery searches aerial photos for missing people. One network guesses where people are likely. A second one checks each cell up close. An agent trained with reinforcement learning decides where to fly next.</p>
       <div class="mt-8 flex flex-wrap gap-3 pointer-events-auto">
         <a href="/app#mission" class="btn">Launch a mission</a>
         <a href="/app#play" class="btn-ghost !px-5 !py-2.5">Search it yourself</a>
         <a href="/app#analyze" class="btn-ghost !px-5 !py-2.5">Try your own photo</a>
       </div>
-      <p class="mt-6 text-xs text-slate-500 max-w-md">Background: the learned agent (pink) and the belief rule (green) on a locked test photo where people walk. Column height = how likely the drone thinks a person is in each cell.</p>
+      <p class="mt-6 text-xs text-slate-500 max-w-md">In the background the agent (pink) and the greedy rule (green) search a test photo where people walk. Taller columns mean a person is more likely there.</p>
     </div>
   </header>
 
   <section class="max-w-6xl mx-auto px-6 -mt-10 relative z-10">
-    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" id="stats">
+    <div class="grid sm:grid-cols-3 gap-4" id="stats">
       <!-- filled from /api/meta -->
     </div>
   </section>
 
   <section class="max-w-6xl mx-auto px-6 py-20 grid lg:grid-cols-3 gap-6">
-    <div class="panel p-6"><div class="text-sky-400 font-mono text-xs">01 · PERCEPTION</div><h3 class="mt-2 text-lg font-semibold">Where are people likely?</h3>
-      <p class="mt-2 text-sm text-slate-400 leading-relaxed">From a blurry 128×96 overview, a ConvNeXt-Tiny ensemble ranks the 48 cells of the photo. On unseen test photos it ranks a cell with a person above an empty one 97 % of the time.</p></div>
-    <div class="panel p-6"><div class="text-sky-400 font-mono text-xs">02 · DETECTION</div><h3 class="mt-2 text-lg font-semibold">Is someone really there?</h3>
-      <p class="mt-2 text-sm text-slate-400 leading-relaxed">When the drone drops low over a cell, a ResNet-18 checks the full-resolution crop. Only 3–10 % of cells hold a person, so it is judged by AP and balanced accuracy, not plain accuracy.</p></div>
-    <div class="panel p-6"><div class="text-sky-400 font-mono text-xs">03 · DECISION</div><h3 class="mt-2 text-lg font-semibold">Where to fly next?</h3>
-      <p class="mt-2 text-sm text-slate-400 leading-relaxed">A PPO agent reads the belief map, battery and position and picks the next cell. It is compared with the lawnmower sweep used in practice, greedy rules, planners and a perfect-search oracle.</p></div>
+    <div class="panel p-6"><div class="text-sky-400 font-mono text-xs">01 PERCEPTION</div><h3 class="mt-2 text-lg font-semibold">Where are people likely?</h3>
+      <p class="mt-2 text-sm text-slate-400 leading-relaxed">A ConvNeXt-Tiny ensemble looks at a blurry overview and ranks the 48 cells. On test photos it puts a cell with a person above an empty one 97 percent of the time.</p></div>
+    <div class="panel p-6"><div class="text-sky-400 font-mono text-xs">02 DETECTION</div><h3 class="mt-2 text-lg font-semibold">Is someone really there?</h3>
+      <p class="mt-2 text-sm text-slate-400 leading-relaxed">When the drone drops low over a cell, a ResNet-18 checks the sharp crop for a person. People are rare, so it is judged by average precision rather than accuracy.</p></div>
+    <div class="panel p-6"><div class="text-sky-400 font-mono text-xs">03 DECISION</div><h3 class="mt-2 text-lg font-semibold">Where to fly next?</h3>
+      <p class="mt-2 text-sm text-slate-400 leading-relaxed">A PPO agent reads the belief map and the battery and picks the next cell. It is compared with the lawnmower sweep used in practice, with greedy rules and with perfect search.</p></div>
   </section>
 
   <section class="max-w-6xl mx-auto px-6 pb-24">
     <div class="panel p-6 lg:p-8 grid lg:grid-cols-2 gap-8 items-center">
       <div>
         <h2 class="text-2xl font-bold">The honest result</h2>
-        <p class="mt-3 text-slate-400 leading-relaxed">On 101 test photos opened once at the end, learned and greedy search find <b class="text-slate-200">twice as many people</b> as the lawnmower within the same battery. When people stay put, PPO only ties a well-designed greedy rule: the perception models decide most of the search. When people move, learning pulls ahead by a few points.</p>
-        <a href="/about" class="inline-block mt-5 text-sky-400 hover:text-sky-300 text-sm font-semibold">Method, metrics and limitations →</a>
+        <p class="mt-3 text-slate-400 leading-relaxed">On 101 test photos opened once at the end, the agent and the greedy rule find <b class="text-slate-200">twice as many people</b> as the lawnmower with the same battery. When people stay put, the agent only ties the greedy rule. The perception models decide most of the search. When people move slowly, learning pulls ahead by a few points.</p>
+        <a href="/about" class="inline-block mt-5 text-sky-400 hover:text-sky-300 text-sm font-semibold">Method, metrics and limitations</a>
       </div>
       <div id="chart" class="w-full"></div>
     </div>
   </section>
 
-  <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-500">HERIDAL aerial SAR dataset (Božić-Štulić et al., IJCV 2019, CC BY 3.0) · MSc Deep Learning &amp; Reinforcement Learning project · 2026</footer>
+  <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-500">MSc project in deep learning and reinforcement learning, 2026. Photos from the HERIDAL dataset, CC BY 3.0.</footer>
 
   <script src="/static/js/scene.js"></script>
   <script src="/static/js/charts.js"></script>
@@ -70,16 +70,15 @@
     const stat = (big, label, sub) => `<div class="panel p-5"><div class="text-3xl font-extrabold tracking-tight">${big}</div><div class="mt-1 text-sm font-semibold text-slate-300">${label}</div><div class="text-xs text-slate-500 mt-1">${sub}</div></div>`;
     const pct = (x) => Math.round(100 * x) + " %";
     document.getElementById("stats").innerHTML =
-      stat(pct(S.test_full.ppo[1]), "people found by PPO", `vs ${pct(S.test_full.lawnmower[1])} for the lawnmower · battery 24 · ${S.n_photos.test_full} test photos`) +
-      stat(M.models.overview.test_full.within_image_roc_auc.toFixed(3), "overview ROC-AUC (within photo)", `cross-validation ${M.models.overview.cv.within_image_roc_auc.toFixed(3)} · test ≥ CV`) +
-      stat(M.models.detector.test_full.roc_auc.toFixed(3), "detector ROC-AUC on test", `AP ${M.models.detector.test_full.ap.toFixed(3)} · balanced acc. ${M.models.detector.test_full.balanced_accuracy.toFixed(3)}`) +
-      stat(M.data.duplicates_found, "duplicate test photos found", `of 101 official test photos: a clean 26-photo test set was kept apart`);
+      stat(pct(S.test_full.ppo[1]), "people found by the agent", `The lawnmower finds ${pct(S.test_full.lawnmower[1])} with the same battery`) +
+      stat(M.models.overview.test_full.within_image_roc_auc.toFixed(3), "overview ROC AUC on test", `${M.models.overview.cv.within_image_roc_auc.toFixed(3)} on unseen training sites`) +
+      stat(M.models.detector.test_full.roc_auc.toFixed(3), "detector ROC AUC on test", `Average precision ${M.models.detector.test_full.ap.toFixed(3)}`);
     drawLines(document.getElementById("chart"), S.levels, [
-      { name: "Oracle (perfect search)", color: "#64748b", ys: S.test_full.oracle, dash: true },
-      { name: "Greedy (distance)", color: "#2a78d6", ys: S.test_full.greedy_distance },
+      { name: "Perfect search", color: "#64748b", ys: S.test_full.oracle, dash: true },
+      { name: "Greedy rule", color: "#2a78d6", ys: S.test_full.greedy_distance },
       { name: "PPO agent", color: "#d6336c", ys: S.test_full.ppo },
       { name: "Lawnmower", color: "#eb6834", ys: S.test_full.lawnmower },
-    ], { title: "Share of people found · 101 test photos", xlabel: "battery (cells a lawnmower covers)" });
+    ], { title: "People found on 101 test photos", xlabel: "battery" });
 
     if (!window.WebGLRenderingContext) return;
     const sc = new MissionScene(document.getElementById("hero3d"), { autoRotate: true, stepSeconds: 1.0 });

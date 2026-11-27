@@ -21,7 +21,7 @@ uvicorn webapp.main:app --port 8001         # from the repository root, then ope
 ## Live demo (offline)
 
 ```bash
-bash scripts/demo.sh        # checks weights / photos / samples, starts the server, opens http://localhost:8001/app
+bash scripts/demo.sh        # checks weights / photos / samples, starts the server, opens the home page http://localhost:8001
 ```
 
 No internet needed: Tailwind (3.4.5 Play CDN build), Three.js r128 + OrbitControls and the Inter / JetBrains Mono
@@ -30,11 +30,12 @@ fonts (latin subsets, SIL OFL) are vendored in `webapp/static/vendor/`. The loca
 
 ## Upload mode: model weights (not in git)
 
-Copy the checkpoints from Google Drive (`MyDrive/drone-sar-rl/checkpoints/`):
+Download them with `python scripts/reproduce.py weights` (Hugging Face), or copy the checkpoints from Google Drive (`MyDrive/drone-sar-rl/checkpoints/`):
 
 ```
 webapp/models/overview/ov25_cnx/fold0.pt ... fold4.pt      # ConvNeXt-T overview, seed 0
-webapp/models/overview/ov25_cnx_s1/fold0.pt, fold1.pt     # seed 1 (the 7 models of the test prior)
+webapp/models/overview/ov25_cnx_s1/fold0.pt ... fold4.pt  # seed 1 (folds 2 to 4 retrained in notebook 12)
+webapp/models/overview/ov25_cnx_s2/fold0.pt ... fold4.pt  # seed 2 (retrained in notebook 12)
 webapp/models/detector/fold0.pt ... fold4.pt               # from checkpoints/detector/r18_centre/
 webapp/models/detector_sard/fold0.pt ... fold4.pt          # optional, from MyDrive/drone-sar-rl/sard_finetune/ (notebook 11)
 ```
@@ -43,11 +44,12 @@ Without them the app runs everything except upload mode (`/api/meta` reports `"u
 
 Two upload modes. **Quick**: the 5 seed-0 overview models and the 5 detector folds without flip averaging; on 40
 test photos its prior correlates 0.98 with the full one (within-image AUC 0.975 vs. 0.980). **Full ensemble**:
-exactly the test pipeline of notebook 07 (7 + 5 models, 4-flip TTA). Check: the full overview on the 101 test
-overviews reproduces the committed test prior to 1e-5.
+all 15 overview models and the 5 detector folds with 4-flip TTA, the planned test pipeline. The locked test of notebook 07
+used the 7 overview models that survived; with those 7 the app reproduces the committed test prior to 1e-5, and the 8
+retrained ones (notebook 12) give the 15-model robustness check in `results/test/full_prior/`.
 
 **Speed.** Inference runs on the Apple-silicon GPU (MPS) when there is one, else CPU (`SAR_DEVICE=cpu|mps|cuda`
-overrides). Per photo: quick 0.5 s / full 1.3 s on an M-series Mac (CPU: 5.4 s / 22.9 s); MPS logits equal the CPU
+overrides). Per photo: quick 0.5 s, full 1.7 s with 15 overview models on an M-series Mac (CPU with 7 models: 5.4 s / 22.9 s); MPS logits equal the CPU
 ones to 1e-5. On a GPU the page ticks "Full ensemble" by default.
 
 **Detector switch** (shown when `webapp/models/detector_sard/` holds all 5 folds): *HERIDAL* is the frozen detector
@@ -89,7 +91,7 @@ python scripts/build_static.py --out /tmp/sar_static --repo xhoja/drone-sar-miss
 | Play, static world | yes | `js/static-play.js`, a JavaScript port of `SearchEnv` (battery rule, detector outcomes, `BeliefModel.update`); `tests/test_static_play.py` checks it against the server's `/api/play` routes step by step |
 | Play, moving people | local only | people's walks come from numpy's random generator |
 | Analyse: sample photos | yes | analysed at build time with the full ensemble at every battery (`data/samples/*.json`) |
-| Analyse: your own photo | local only | needs the 12 model weights (about 1 GB) |
+| Analyse: your own photo | local only | needs the 20 model weights (about 2 GB) |
 
 `js/static-api.js` (added to the pages only by the build) answers the pages' `/api/*` calls from these files, so
 the pages are the same as the local app's. The Space is a copy of the build, not of the repo: rerun the command

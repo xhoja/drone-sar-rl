@@ -16,7 +16,7 @@
     if (path === "/api/samples") return json(await getJSON("data/samples.json"));
     const maps = path.match(/^\/api\/photo\/([\w-]+)\/maps$/);
     if (maps) return json(await getJSON(`data/maps/${maps[1]}.json`));
-    if (path === "/api/analyze") return fail("Analysing your own photo needs the 12 model weights (about 1 GB) and runs in the local app: see the project README.", 503);
+    if (path === "/api/analyze") return fail("Analysing your own photo needs the model weights and runs in the local app. See the project README.", 503);
     if (path === "/api/play/start") {
       if (body.world !== "base") return fail("This online version plays the static world; the moving-people world runs in the local app.");
       const d = await getJSON(`data/play/${body.photo}.json`);

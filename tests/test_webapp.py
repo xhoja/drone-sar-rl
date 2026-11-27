@@ -108,3 +108,17 @@ def test_curves_match_reported_test_table():
         # reported values are rounded to 3 decimals; PPO may differ by one person on one photo (float noise on a near-tie)
         assert np.allclose(got, ref[key], atol=1.5e-3), (name, got, ref[key])
         assert abs(cv["worlds"]["base"]["24"][name]["y"][-1] - got[1]) < 1e-3  # curve ends at the final share
+
+
+def test_analyze_returns_cell_probabilities():
+    """/api/analyze: 'detector' is the 48 cell probabilities (the detector choice is 'detector_name')."""
+    m = client.get("/api/meta").json()
+    samples = sorted((REPO / "webapp" / "samples").glob("test_*.jpg"))
+    if not m["upload"] or not samples:
+        pytest.skip("model weights or sample photos not installed")
+    with open(samples[0], "rb") as fh:
+        r = client.post("/api/analyze?level=16&full=false", files={"file": (samples[0].name, fh.read(), "image/jpeg")})
+    assert r.status_code == 200
+    d = r.json()
+    assert len(d["detector"]) == 48 and all(0 <= p <= 1 for p in d["detector"])
+    assert d["detector_name"] == "heridal" and set(d["fires"]) <= set(range(48))

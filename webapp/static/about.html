@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Method &amp; Metrics · Drone SAR</title>
+  <title>Method and Metrics</title>
   <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
   <script src="/static/vendor/tailwind-3.4.5.js"></script>
   <script>tailwind.config = { theme: { extend: { colors: { ink: "#0b1020" }, fontFamily: { sans: ["Inter", "sans-serif"], mono: ["JetBrains Mono", "monospace"] } } } };</script>
@@ -12,11 +12,16 @@
     table { width: 100%; border-collapse: collapse; font-size: .85rem; }
     th { text-align: left; font-weight: 600; color: #94a3b8; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; padding: .5rem .6rem; border-bottom: 1px solid rgba(255,255,255,.12); }
     td { padding: .5rem .6rem; border-bottom: 1px solid rgba(255,255,255,.06); font-variant-numeric: tabular-nums; }
-    td.n { text-align: right; font-family: "JetBrains Mono", monospace; font-size: .8rem; } th.n { text-align: right; }
+    td.n { text-align: right; font-family: "JetBrains Mono", monospace; font-size: .8rem; transition: color .3s; } th.n { text-align: right; }
+    td.n.flash { color: #7dd3fc; }
     tr.hl td { background: rgba(56,189,248,.07); }
     .muted { color: #64748b; }
     h2 { font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; }
-    .prose p { color: #94a3b8; line-height: 1.65; margin-top: .75rem; } .prose b { color: #e2e8f0; }
+    .lede { color: #94a3b8; font-size: .9rem; margin-top: .5rem; max-width: 46rem; line-height: 1.6; }
+    .lede b { color: #e2e8f0; }
+    .bar-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
+    .bat { display: flex; align-items: center; gap: .6rem; font-size: .75rem; color: #94a3b8; }
+    .bat .seg { width: 10rem; }
   </style>
 </head>
 <body class="bg-ink text-slate-200 font-sans">
@@ -25,51 +30,54 @@
     <div class="flex gap-5 text-sm text-slate-400"><a href="/" class="hover:text-white">Home</a><a href="/app" class="hover:text-white">App</a><a href="/about" class="text-white">Method &amp; metrics</a></div>
   </nav>
 
-  <main class="max-w-5xl mx-auto px-6 py-12 space-y-14">
-    <section class="prose">
-      <p class="text-sky-400 font-mono text-xs tracking-[.2em] uppercase !mt-0">Method</p>
-      <h1 class="text-4xl font-extrabold tracking-tight mt-2">How the drone decides, and how well it works</h1>
-      <p>Each HERIDAL photo (4000×3000 px, wilderness search-and-rescue scenes) is split into a <b>6×8 grid</b>. The drone starts at home with a battery that lets a lawnmower sweep 16, 24 or 32 of the 48 cells. At each step it picks a cell, flies there and looks; a person is <b>found</b> when the drone looks at a cell holding at least 25 % of the person and the detector fires.</p>
-      <p>All model choices were made with <b>site-grouped 5-fold cross-validation</b>: whole survey sites go to one fold, so every validation number is on terrain the model never saw. The official test set turned out to be contaminated (<b>75 of 101</b> test photos have a near-identical twin in training), so a <b>clean test set of 26 photos</b> was set apart. The test photos were opened <b>once</b>, at the very end, with every model frozen.</p>
+  <main class="max-w-5xl mx-auto px-6 py-12 space-y-16">
+    <section>
+      <p class="text-sky-400 font-mono text-xs tracking-[.2em] uppercase">Method</p>
+      <h1 class="text-4xl font-extrabold tracking-tight mt-2">How the drone decides</h1>
+      <p class="lede">Each aerial photo is split into 48 cells. The drone starts at home with a battery that lasts for 16, 24 or 32 cells of a lawnmower sweep. It picks a cell, flies there and looks. A person counts as found when the detector fires on their cell.</p>
+      <p class="lede">Every model was chosen on survey sites it never saw. The test photos were opened once, at the end.</p>
     </section>
 
     <section>
       <h2>The pipeline</h2>
       <div class="grid md:grid-cols-4 gap-3 mt-5 text-sm">
-        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">1 · OVERVIEW</div><div class="font-semibold mt-1">ConvNeXt-Tiny FCN</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">128×96 photo → a probability per cell. Ensemble of fold models, 4-flip test-time augmentation, Platt-calibrated.</p></div>
-        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">2 · BELIEF MAP</div><div class="font-semibold mt-1">Bayesian update</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Starts at the prior; every look updates the cell and its neighbours with the detector's calibrated likelihood.</p></div>
-        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">3 · CELL DETECTOR</div><div class="font-semibold mt-1">ResNet-18</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Full-resolution 256 px crop of the visited cell → person or not. Threshold fixed at 5 % false positives on training folds.</p></div>
-        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">4 · POLICY</div><div class="font-semibold mt-1">Residual MaskablePPO</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Reads 9 maps (prior, belief, visited, outcome, position, reach, cost, battery, budget) and starts as the greedy rule, then learns corrections.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">1 OVERVIEW</div><div class="font-semibold mt-1">ConvNeXt-Tiny</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Looks at a blurry overview of the photo and scores every cell.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">2 BELIEF MAP</div><div class="font-semibold mt-1">Bayes update</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Starts from those scores and updates after every look.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">3 DETECTOR</div><div class="font-semibold mt-1">ResNet-18</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Checks the sharp crop of the visited cell for a person.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">4 POLICY</div><div class="font-semibold mt-1">PPO agent</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Reads the maps and the battery and picks the next cell.</p></div>
       </div>
     </section>
 
     <section>
-      <h2>Deep models: cross-validation vs. the locked test set</h2>
-      <p class="text-sm text-slate-400 mt-2 max-w-3xl">Cells with a person are rare (3 % in the pool, 6–10 % in the test photos), so <b class="text-slate-200">plain accuracy is misleading</b>: answering "no person" everywhere already scores 90–97 %. The detector is therefore judged by <b class="text-slate-200">AP</b> (precision-recall) and ROC-AUC; balanced accuracy is the fair version of accuracy. The overview model is judged by ranking within a photo, which is what the search uses.</p>
+      <h2>Deep models on unseen sites and on the test set</h2>
+      <p class="lede">Only 3 to 10 percent of cells hold a person. Saying no person everywhere would already score over 90 percent accuracy, so the detector is judged by <b>AP</b> and <b>ROC AUC</b>.</p>
       <div class="panel p-4 mt-5 overflow-x-auto"><table id="tModels"></table></div>
       <div class="grid md:grid-cols-2 gap-4 mt-4"><div class="panel p-4" id="cAuc"></div><div class="panel p-4" id="cAp"></div></div>
     </section>
 
     <section>
-      <h2>Search: share of people found</h2>
-      <p class="text-sm text-slate-400 mt-2 max-w-3xl">Mean over photos with people; PPO is the mean of 3 training seeds. Paired Wilcoxon tests with Holm correction compare strategies on the same photos.</p>
+      <div class="bar-head"><div><h2>Share of people found</h2>
+        <p class="lede">Hover a chart to read the values. Click a legend entry to hide it.</p></div>
+        <div class="bat">Battery <div class="seg" data-bat="search"><button data-v="0">16</button><button data-v="1" class="on">24</button><button data-v="2">32</button></div></div></div>
       <div class="panel p-4 mt-5 overflow-x-auto"><table id="tSearch"></table></div>
       <div class="grid md:grid-cols-2 gap-4 mt-4"><div class="panel p-4" id="cCv"></div><div class="panel p-4" id="cTest"></div></div>
     </section>
 
     <section>
-      <h2>When people move</h2>
-      <p class="text-sm text-slate-400 mt-2 max-w-3xl">In a world where people take random-walk steps, the belief must spread over time and found or false-alarm cells must not attract the drone again. Here learning beats the best rule in cross-validation (Holm-significant on 817 photos); on the 101 test photos the gain points the same way but is too small to be significant after correction.</p>
+      <div class="bar-head"><div><h2>When people move</h2>
+        <p class="lede">Here people walk while the drone searches. Learning beats the best rule on unseen sites. On the test photos it points the same way but the gap is too small to be sure.</p></div>
+        <div class="bat">Battery <div class="seg" data-bat="a3"><button data-v="0">16</button><button data-v="1" class="on">24</button><button data-v="2">32</button></div></div></div>
       <div class="panel p-4 mt-5 overflow-x-auto"><table id="tA3"></table></div>
     </section>
 
     <section>
-      <h2>A second dataset: SARD</h2>
-      <p class="text-sm text-slate-400 mt-2 max-w-3xl" id="sardIntro"></p>
+      <div class="bar-head"><div><h2>A second dataset</h2>
+        <p class="lede" id="sardIntro"></p></div>
+        <div class="bat">Battery <div class="seg" data-bat="sard"><button data-v="0">16</button><button data-v="1">24</button><button data-v="2" class="on">32</button></div></div></div>
       <div class="grid md:grid-cols-3 gap-3 mt-5 text-sm">
-        <div class="panel p-4"><div class="font-mono text-xs text-slate-400">1 · ZERO-SHOT</div><div class="font-semibold mt-1">Nothing retrained</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">HERIDAL models, threshold and agents as frozen. The prior transfers; the detector fires on only about half of SARD's people.</p></div>
-        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">2 · RECALIBRATED</div><div class="font-semibold mt-1">Threshold re-fitted</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Threshold (5 % false alarms) and calibration re-fitted on 11 labelled blocks. More recall, same ranking: AP does not move.</p></div>
-        <div class="panel p-4"><div class="font-mono text-xs text-pink-400">3 · FINE-TUNED</div><div class="font-semibold mt-1">Detector trained on SARD</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">The 5 detector folds fine-tuned on 31 labelled blocks (730 frames), early stopping on the 11 calibration blocks. Planner unchanged.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-slate-400">1 AS TRAINED</div><div class="font-semibold mt-1">Nothing changed</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">The detector misses about half of the people.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-sky-400">2 RECALIBRATED</div><div class="font-semibold mt-1">New threshold</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Set on 11 labelled video blocks. More hits, same ranking.</p></div>
+        <div class="panel p-4"><div class="font-mono text-xs text-pink-400">3 FINE TUNED</div><div class="font-semibold mt-1">Detector retrained</div><p class="text-slate-400 mt-1 text-xs leading-relaxed">Trained further on 730 labelled frames. The agent is unchanged.</p></div>
       </div>
       <div class="panel p-4 mt-4 overflow-x-auto"><table id="tSard"></table></div>
       <div class="grid md:grid-cols-2 gap-4 mt-4"><div class="panel p-4" id="cSard"></div>
@@ -78,99 +86,119 @@
 
     <section class="grid md:grid-cols-2 gap-6">
       <div class="panel p-6"><h3 class="font-semibold text-emerald-300">What helped</h3><ul class="mt-3 space-y-2 text-sm text-slate-400 list-disc pl-5">
-        <li>A sharper overview prior (ConvNeXt-Tiny ensemble): <b class="text-slate-200">+0.09 to +0.17</b> for every search strategy, the largest effect in the project.</li>
-        <li>ImageNet pretraining for the detector (a CNN from scratch barely learns from ~1,500 photos).</li>
-        <li>Found-aware belief when people move: <b class="text-slate-200">+0.09</b> for greedy.</li>
-        <li>PPO when people move: +0.01 to +0.03 over the corrected rule, at 0.2 ms per decision.</li>
-        <li>On a new dataset (SARD): fine-tuning only the detector on 730 labelled frames, <b class="text-slate-200">0.47 → 0.95</b> of people found.</li></ul></div>
+        <li>A sharper overview model. Every strategy found <b class="text-slate-200">9 to 17 points</b> more people.</li>
+        <li>ImageNet pretraining for the detector.</li>
+        <li>Forgetting cells already resolved when people move.</li>
+        <li>PPO when people move slowly. It gains 1 to 3 points over the best rule.</li>
+        <li>On a new dataset, fine tuning only the detector. People found rose from <b class="text-slate-200">47 to 95 percent</b>.</li></ul></div>
       <div class="panel p-6"><h3 class="font-semibold text-rose-300">What did not</h3><ul class="mt-3 space-y-2 text-sm text-slate-400 list-disc pl-5">
-        <li>PPO in a static world: identical to greedy on 97–98 of 101 test photos.</li>
-        <li>Planning (rollout, MCTS up to 1,024 simulations): ties greedy at 50–200× the decision time.</li>
-        <li>Climbing to scan 2×2 blocks: the information is real, but the battery is worth more on low visits.</li>
-        <li>An uncertainty input (ensemble spread): effect ≤ 0.0004.</li></ul></div>
+        <li>PPO when people stand still. It acts like the greedy rule.</li>
+        <li>Planning ahead with tree search. Same result, far slower.</li>
+        <li>Climbing to scan larger blocks. The battery is worth more on low visits.</li>
+        <li>Telling the agent how unsure the overview is.</li></ul></div>
     </section>
 
     <section class="panel p-6">
       <h3 class="font-semibold">Where people are lost</h3>
-      <p class="text-sm text-slate-400 mt-2 leading-relaxed">Of the people greedy search misses in cross-validation, <b class="text-slate-200">77 % are search misses</b> (the prior ranked their cell low, median rank 18 of 48 vs. 2 for found people) and 23 % detector misses. On the test photos the split is closer to even (16 search vs. 11 detector misses at battery 24). Hardest test sites: CAB and MED, where the prior is weakest.</p>
+      <p class="text-sm text-slate-400 mt-2 leading-relaxed">Most missed people were never visited. The overview ranked their cell low, so the battery ran out first. Only about a quarter were visited and missed by the detector.</p>
       <h3 class="font-semibold mt-6">Limitations</h3>
       <ul class="mt-2 space-y-1.5 text-sm text-slate-400 list-disc pl-5">
-        <li>Small test set (26 clean / 101 full photos): confidence intervals of ±0.03–0.08.</li>
-        <li>The test photos are easier for the prior than the training pool, so absolute test scores are optimistic; comparisons on the same photos are not affected.</li>
-        <li id="notePrior"></li>
-        <li>Simulated search on still photos: the grid, battery and detector outcomes are a model of a real flight, not a flight.</li>
+        <li>The clean test set has only 26 photos.</li>
+        <li>The test photos are easier than the training photos, so compare strategies, not absolute scores.</li>
+        <li>The locked test used 7 of the 15 overview models because eight were lost. They were retrained later and the full set changes the agent by less than one point.</li>
+        <li>The search is simulated on still photos, not flown.</li>
       </ul>
     </section>
   </main>
 
-  <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-500">HERIDAL (Božić-Štulić, Marušić, Gotovac, IJCV 127(9), 2019; CC BY 3.0) · numbers recomputed from committed results by <span class="font-mono">scripts/webapp_metrics.py</span></footer>
+  <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-500">HERIDAL dataset by Božić‑Štulić, Marušić and Gotovac, IJCV 2019, CC BY 3.0. SARD dataset by Sambolek and Ivasic‑Kos, 2021, CC BY 4.0.</footer>
 
   <script src="/static/js/charts.js"></script>
   <script>
   (async () => {
     const M = (await (await fetch("/api/meta")).json()).metrics;
-    const f = (x) => (x == null ? "–" : x.toFixed(3));
-    const sets = [["cv", "CV (unseen sites)"], ["test_clean", "Test clean (26)"], ["test_full", "Test full (101)"]];
-    const rows = [
-      ["Overview prior", "ROC-AUC within photo", (s) => M.models.overview[s].within_image_roc_auc, true],
-      ["", "ROC-AUC pooled", (s) => M.models.overview[s].pooled_roc_auc],
-      ["", "share of people in top 8 of 48 cells", (s) => M.models.overview[s].people_in_top8_cells],
-      ["Cell detector", "ROC-AUC", (s) => M.models.detector[s].roc_auc, true],
-      ["", "AP (main metric)", (s) => M.models.detector[s].ap, true],
-      ["", "balanced accuracy", (s) => M.models.detector[s].balanced_accuracy],
-      ["", "accuracy", (s) => M.models.detector[s].accuracy],
-      ["", "accuracy of always saying 'no person'", (s) => M.models.detector[s].accuracy_all_negative],
-      ["", "recall / false-positive rate", (s) => `${f(M.models.detector[s].recall)} / ${f(M.models.detector[s].fpr)}`],
-      ["Block detector", "ROC-AUC", (s) => M.models.block_detector[s].roc_auc],
-      ["", "AP", (s) => M.models.block_detector[s].ap],
-      ["", "balanced accuracy", (s) => M.models.block_detector[s].balanced_accuracy],
-    ];
-    document.getElementById("tModels").innerHTML = `<tr><th>Model</th><th>Metric</th>${sets.map(([, l]) => `<th class="n">${l}</th>`).join("")}</tr>` +
-      rows.map(([m, k, g, hl]) => `<tr class="${hl ? "hl" : ""}"><td class="font-semibold">${m}</td><td class="${k.startsWith("accuracy of") ? "muted" : ""}">${k}</td>${sets.map(([s]) => { const v = g(s); return `<td class="n ${k.startsWith("accuracy of") ? "muted" : ""}">${typeof v === "number" ? f(v) : v}</td>`; }).join("")}</tr>`).join("");
+    const $ = (id) => document.getElementById(id);
+    const f3 = (x) => (x == null ? "" : x.toFixed(3));
+    const pct = (x) => (100 * x).toFixed(1) + " %";
     const C3 = ["#64748b", "#38bdf8", "#d6336c"];
-    drawBars(document.getElementById("cAuc"), ["Overview (within)", "Cell detector", "Block detector"],
-      sets.map(([s, l], i) => ({ name: l, color: C3[i], values: [M.models.overview[s].within_image_roc_auc, M.models.detector[s].roc_auc, M.models.block_detector[s].roc_auc] })),
-      { title: "ROC-AUC: generalisation to the test set", min: 0.8, max: 1.0 });
-    drawBars(document.getElementById("cAp"), ["Cell detector", "Block detector"],
-      sets.map(([s, l], i) => ({ name: l, color: C3[i], values: [M.models.detector[s].ap, M.models.block_detector[s].ap] })),
-      { title: "Average precision (rare positives)", min: 0.5, max: 1.0 });
+    const flash = (id) => { document.querySelectorAll(`#${id} td.n`).forEach((td) => { td.classList.add("flash"); setTimeout(() => td.classList.remove("flash"), 450); }); };
+    const battery = (key, init, onChange) => {
+      const seg = document.querySelector(`[data-bat="${key}"]`);
+      seg.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return;
+        seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); onChange(+b.dataset.v); });
+      onChange(init, true);
+    };
 
+    // deep models
+    const sets = [["cv", "Unseen sites"], ["test_clean", "Test clean 26"], ["test_full", "Test full 101"]];
+    const O = M.models.overview, Dt = M.models.detector, Bk = M.models.block_detector;
+    const rows = [
+      ["Overview", "ROC AUC within a photo", (s) => O[s].within_image_roc_auc, true],
+      ["", "People in the top 8 cells", (s) => O[s].people_in_top8_cells],
+      ["Detector", "ROC AUC", (s) => Dt[s].roc_auc, true],
+      ["", "AP", (s) => Dt[s].ap, true],
+      ["", "Balanced accuracy", (s) => Dt[s].balanced_accuracy],
+      ["", "Recall", (s) => Dt[s].recall],
+      ["", "False alarm rate", (s) => Dt[s].fpr],
+      ["", "Accuracy", (s) => Dt[s].accuracy],
+      ["", "Accuracy of always saying no", (s) => Dt[s].accuracy_all_negative, false, true],
+      ["Block detector", "ROC AUC", (s) => Bk[s].roc_auc],
+      ["", "AP", (s) => Bk[s].ap],
+    ];
+    $("tModels").innerHTML = `<tr><th>Model</th><th>Metric</th>${sets.map(([, l]) => `<th class="n">${l}</th>`).join("")}</tr>` +
+      rows.map(([m, k, g, hl, mu]) => `<tr class="${hl ? "hl" : ""}"><td class="font-semibold">${m}</td><td class="${mu ? "muted" : ""}">${k}</td>${sets.map(([s]) => `<td class="n ${mu ? "muted" : ""}">${f3(g(s))}</td>`).join("")}</tr>`).join("");
+    drawBars($("cAuc"), ["Overview", "Detector", "Block detector"],
+      sets.map(([s, l], i) => ({ name: l, color: C3[i], values: [O[s].within_image_roc_auc, Dt[s].roc_auc, Bk[s].roc_auc] })),
+      { title: "ROC AUC", min: 0.8, max: 1.0 });
+    drawBars($("cAp"), ["Detector", "Block detector"],
+      sets.map(([s, l], i) => ({ name: l, color: C3[i], values: [Dt[s].ap, Bk[s].ap] })),
+      { title: "Average precision", min: 0.5, max: 1.0 });
+
+    // search
     const S = M.search, L = S.levels;
-    const names = { lawnmower: "Lawnmower (practice)", greedy_distance: "Greedy, distance-aware", greedy_posterior: "Greedy, belief", rollout: "Rollout planner", ppo: "PPO agent", oracle: "Oracle (perfect search)" };
-    const cell = (v) => v.map((x) => x.toFixed(3)).join(" / ");
-    document.getElementById("tSearch").innerHTML = `<tr><th>Strategy</th><th class="n">CV, ${S.n_photos.cv} photos</th><th class="n">Test clean, ${S.n_photos.test_clean}</th><th class="n">Test full, ${S.n_photos.test_full}</th></tr>` +
-      Object.keys(names).map((k) => `<tr class="${k === "ppo" ? "hl" : ""}"><td class="${k === "ppo" ? "font-semibold" : ""}">${names[k]}</td><td class="n">${cell(S.cv[k])}</td><td class="n">${cell(S.test_clean[k])}</td><td class="n">${cell(S.test_full[k])}</td></tr>`).join("") +
-      `<tr><td colspan="4" class="muted text-xs">battery 16 / 24 / 32</td></tr>`;
+    const names = { lawnmower: "Lawnmower", greedy_distance: "Greedy by distance", greedy_posterior: "Greedy by belief", rollout: "Rollout planner", ppo: "PPO agent", oracle: "Perfect search" };
+    battery("search", 1, (b, first) => {
+      $("tSearch").innerHTML = `<tr><th>Strategy at battery ${L[b]}</th><th class="n">Unseen sites ${S.n_photos.cv}</th><th class="n">Test clean ${S.n_photos.test_clean}</th><th class="n">Test full ${S.n_photos.test_full}</th></tr>` +
+        Object.keys(names).map((k) => `<tr class="${k === "ppo" ? "hl" : ""}"><td class="${k === "ppo" ? "font-semibold" : ""}">${names[k]}</td><td class="n">${pct(S.cv[k][b])}</td><td class="n">${pct(S.test_clean[k][b])}</td><td class="n">${pct(S.test_full[k][b])}</td></tr>`).join("");
+      if (!first) flash("tSearch");
+    });
     const lines = (src) => [
-      { name: "Oracle", color: "#64748b", ys: src.oracle, dash: true }, { name: "Greedy (distance)", color: "#2a78d6", ys: src.greedy_distance },
-      { name: "PPO", color: "#d6336c", ys: src.ppo }, { name: "Lawnmower", color: "#eb6834", ys: src.lawnmower }];
-    drawLines(document.getElementById("cCv"), L, lines(S.cv), { title: "Cross-validation (817 photos)", xlabel: "battery" });
-    drawLines(document.getElementById("cTest"), L, lines(S.test_full), { title: "Locked test set (101 photos)", xlabel: "battery" });
+      { name: "Perfect search", color: "#64748b", ys: src.oracle, dash: true }, { name: "Greedy by distance", color: "#2a78d6", ys: src.greedy_distance },
+      { name: "PPO agent", color: "#d6336c", ys: src.ppo }, { name: "Lawnmower", color: "#eb6834", ys: src.lawnmower }];
+    drawLines($("cCv"), L, lines(S.cv), { title: `Unseen sites, ${S.n_photos.cv} photos`, xlabel: "battery" });
+    drawLines($("cTest"), L, lines(S.test_full), { title: `Test set, ${S.n_photos.test_full} photos`, xlabel: "battery" });
 
-    const a3n = { greedy_posterior: "Greedy, found-aware belief", ppo_fa: "PPO-FA", "distilled+ppo": "Distilled MCTS + PPO" };
-    document.getElementById("tA3").innerHTML = `<tr><th>Strategy</th><th class="n">CV (folds 1–4)</th><th class="n">Test full (101)</th></tr>` +
-      Object.keys(a3n).map((k) => `<tr class="${k === "ppo_fa" ? "hl" : ""}"><td>${a3n[k]}</td><td class="n">${cell(M.a3_cv[k])}</td><td class="n">${cell(M.a3_test_full[k])}</td></tr>`).join("") +
-      `<tr><td colspan="3" class="muted text-xs">battery 16 / 24 / 32 · ${M.notes.a3_cv}</td></tr>`;
-    const R = M.sard, V = { zero_shot: "Zero-shot", recal: "Recalibrated", finetune: "Fine-tuned" };
+    // moving people
+    const a3n = { greedy_posterior: "Greedy by belief", ppo_fa: "PPO agent", "distilled+ppo": "Planner copy plus PPO" };
+    battery("a3", 1, (b, first) => {
+      $("tA3").innerHTML = `<tr><th>Strategy at battery ${L[b]}</th><th class="n">Unseen sites</th><th class="n">Test full 101</th></tr>` +
+        Object.keys(a3n).map((k) => `<tr class="${k === "ppo_fa" ? "hl" : ""}"><td>${a3n[k]}</td><td class="n">${pct(M.a3_cv[k][b])}</td><td class="n">${pct(M.a3_test_full[k][b])}</td></tr>`).join("");
+      if (!first) flash("tA3");
+    });
+
+    // second dataset
+    const R = M.sard, V = { zero_shot: "As trained", recal: "Recalibrated", finetune: "Fine tuned" };
     if (R) {
-      const sp = R.data.split_blocks;
-      document.getElementById("sardIntro").innerHTML = `SARD (Sambolek &amp; Ivasic-Kos 2021) is drone video from another country, camera and altitude: ${R.data.frames.toLocaleString()} frames, ${R.data.people.toLocaleString()} people. Each frame is one search area. Consecutive frames are near-copies, so the video is split by block of 25 frames: ${sp.train} blocks to train, ${sp.calib} to calibrate and ${sp.test} held out (${R.data.test_frames} frames). Every number below is on the held-out blocks. Zero-shot, the overview prior transfers (within-photo ROC-AUC ${f(R.zero_shot_overview_within_auc)} vs. 0.947 on HERIDAL); the detector does not.`;
-      const pn = { lawnmower: "Lawnmower", greedy_posterior: "Greedy, belief", greedy_distance: "Greedy, distance-aware", ppo: "PPO agent", oracle: "Oracle (perfect search)" };
+      $("sardIntro").innerHTML = `SARD is drone video from another country and camera, ${R.data.frames.toLocaleString()} frames with ${R.data.people.toLocaleString()} people. All numbers are on ${R.data.split_blocks.test} video blocks that were never used for training.`;
       const P = (v) => R.perception[v];
-      document.getElementById("tSard").innerHTML = `<tr><th>Held-out SARD blocks</th>${R.variants.map((v) => `<th class="n">${V[v]}</th>`).join("")}</tr>` +
-        `<tr class="hl"><td class="font-semibold">Detector AP / ROC-AUC</td>${R.variants.map((v) => `<td class="n">${f(P(v).ap)} / ${f(P(v).roc_auc)}</td>`).join("")}</tr>` +
-        `<tr><td>Detector recall / false-positive rate</td>${R.variants.map((v) => `<td class="n">${f(P(v).recall)} / ${f(P(v).fpr)}</td>`).join("")}</tr>` +
-        Object.keys(pn).map((k) => `<tr class="${k === "ppo" ? "hl" : ""}"><td class="${k === "ppo" ? "font-semibold" : ""}">${pn[k]}</td>${R.variants.map((v) => `<td class="n">${cell(R.search[v][k])}</td>`).join("")}</tr>`).join("") +
-        `<tr><td colspan="4" class="muted text-xs">share of people found at battery 16 / 24 / 32 · PPO = the final agents of the locked test, not retrained</td></tr>`;
-      drawBars(document.getElementById("cSard"), ["Detector AP", "Detector recall", "PPO, battery 32"],
-        R.variants.map((v, i) => ({ name: V[v], color: C3[i], values: [P(v).ap, P(v).recall, R.search[v].ppo[2]] })),
-        { title: "Zero-shot → recalibrated → fine-tuned", min: 0, max: 1.0 });
-      const g = R.ppo_gain_b32;
-      document.getElementById("sardRead").innerHTML = `<h3 class="font-semibold text-slate-200">How to read it</h3>
-        <p class="mt-2">Recalibration trades false alarms for recall but cannot reorder the cells, so AP stays at ${f(P("recal").ap)}; PPO gains ${g.recal.gain.toFixed(2)} (95 % CI ${g.recal.ci[0].toFixed(2)}–${g.recal.ci[1].toFixed(2)}). Fine-tuning learns SARD's people (often lying or sitting, seen closer): AP ${f(P("finetune").ap)}, and PPO gains <b class="text-slate-200">${g.finetune.gain.toFixed(2)}</b> (${g.finetune.ci[0].toFixed(2)}–${g.finetune.ci[1].toFixed(2)}), reaching ${R.search.finetune.ppo[2].toFixed(2)} against an oracle of ${R.search.finetune.oracle[2].toFixed(2)}.</p>
-        <p class="mt-2">Only the detector changed, so the drop on SARD was the detector, never the policy. With a good detector the HERIDAL ranking returns: PPO equals greedy, both far above the lawnmower at small batteries.</p>`;
+      const pn = { lawnmower: "Lawnmower", greedy_posterior: "Greedy by belief", greedy_distance: "Greedy by distance", ppo: "PPO agent", oracle: "Perfect search" };
+      const prow = (label, g, hl) => `<tr class="${hl ? "hl" : ""}"><td class="${hl ? "font-semibold" : ""}">${label}</td>${R.variants.map((v) => `<td class="n">${g(v)}</td>`).join("")}</tr>`;
+      const series = (b) => R.variants.map((v, i) => ({ name: V[v], color: C3[i], values: [P(v).ap, P(v).recall, R.search[v].ppo[b]] }));
+      let chart;
+      battery("sard", 2, (b, first) => {
+        $("tSard").innerHTML = `<tr><th>Detector</th>${R.variants.map((v) => `<th class="n">${V[v]}</th>`).join("")}</tr>` +
+          prow("AP", (v) => f3(P(v).ap), true) + prow("ROC AUC", (v) => f3(P(v).roc_auc)) + prow("Recall", (v) => f3(P(v).recall)) + prow("False alarm rate", (v) => f3(P(v).fpr)) +
+          `<tr><th>People found at battery ${L[b]}</th>${R.variants.map(() => "<th></th>").join("")}</tr>` +
+          Object.keys(pn).map((k) => prow(pn[k], (v) => pct(R.search[v][k][b]), k === "ppo")).join("");
+        if (first) chart = drawBars($("cSard"), ["Detector AP", "Detector recall", `PPO people found`], series(b), { title: "Detector and search", min: 0, max: 1.0 });
+        else { chart.update(series(b)); flash("tSard"); }
+      });
+      const g = R.ppo_gain_b32, fin = R.search.finetune;
+      $("sardRead").innerHTML = `<h3 class="font-semibold text-slate-200">What it shows</h3>
+        <p class="mt-2">At battery 32, a new threshold finds more people but cannot fix the ranking. PPO gains ${Math.round(100 * g.recal.gain)} points.</p>
+        <p class="mt-2">Fine tuning the detector lifts PPO by <b class="text-slate-200">${Math.round(100 * g.finetune.gain)} points</b> to ${Math.round(100 * fin.ppo[2])} percent, close to perfect search at ${Math.round(100 * fin.oracle[2])}.</p>
+        <p class="mt-2">Only the detector changed. The drop on SARD came from the detector, not the agent.</p>`;
     }
-    document.getElementById("notePrior").textContent = `Test prior = ${M.notes.test_prior}; in cross-validation the full ensemble added only 0.009 AUC over one seed.`;
   })();
   </script>
 </body>

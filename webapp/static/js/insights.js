@@ -6,8 +6,8 @@
  *   camera      what the focused drone saw at its last low look: the cell crop, detector probability, outcome
  */
 (function () {
-  const NICE = { lawnmower: "Lawnmower", "greedy-posterior": "Greedy (belief)", "scan-greedy": "Scan-greedy", PPO: "PPO agent",
-                 "distilled+PPO": "Distilled + PPO", "PPO-scan": "PPO-scan", you: "You" };
+  const NICE = { lawnmower: "Lawnmower", "greedy-posterior": "Greedy by belief", "scan-greedy": "Greedy with scans", PPO: "PPO agent",
+                 "distilled+PPO": "Planner copy plus PPO", "PPO-scan": "PPO with scans", you: "You" };
   const nice = (n) => NICE[n] || n;
   const pct = (x, d = 0) => (x == null || isNaN(x) ? "–" : `${(100 * x).toFixed(d)}%`);
   const f3 = (x) => (x == null ? "–" : x.toFixed(3).replace(/^0/, ""));
@@ -97,12 +97,12 @@
         b.className = `lgbtn ${hidden.has(p.name) ? "off" : ""}`; b.type = "button"; b.setAttribute("aria-pressed", String(!hidden.has(p.name)));
         const key = document.createElement("span"); key.className = "lkey"; key.style.background = p.color;
         b.append(key, document.createTextNode(nice(p.name)));
-        b.title = "show / hide this strategy in the chart";
+        b.title = "Show or hide this strategy";
         b.onclick = () => { hidden.has(p.name) ? hidden.delete(p.name) : hidden.add(p.name); this._legend(); this._drawRef(); this.update(this.k); };
         this.legend.appendChild(b);
       });
       const note = document.createElement("span"); note.className = "ml-auto text-slate-500";
-      note.textContent = `solid: this photo${ctx.ref ? ` · dashed: mean of ${ctx.ref.n} test photos` : ""} · click the chart to jump there`;
+      note.textContent = `Solid line is this photo.${ctx.ref ? ` Dashed line is the mean of ${ctx.ref.n} test photos.` : ""} Click the chart to jump there.`;
       this.legend.appendChild(note);
     }
 
@@ -211,10 +211,10 @@
       let lastGain = null;
       for (let i = 1; i <= m; i++) if (p.frames[i].n_found > p.frames[i - 1].n_found) lastGain = i;
       const usedAt = lastGain == null ? null : (ctx.battery0 - p.frames[lastGain].battery) / ctx.battery0;
-      const txt = s.found === 0 ? `has found nobody yet after ${s.looks} looks (${pct(s.used)} battery)`
-        : `found ${s.found} of ${ctx.nPeople} in ${s.looks} looks; the last find came at step ${lastGain}, with ${pct(usedAt)} of the battery used`;
-      const extra = [s.fa ? `${s.fa} false alarm${s.fa > 1 ? "s" : ""}` : "", s.missed ? `${s.missed} person cell${s.missed > 1 ? "s" : ""} missed by the detector` : ""].filter(Boolean).join(", ");
-      return `<li><span class="sw" style="background:${p.color}"></span><span><b>${nice(p.name)}</b> ${txt}${extra ? ` · ${extra}` : ""}.</span></li>`;
+      const txt = s.found === 0 ? `has found nobody yet after ${s.looks} look${s.looks === 1 ? "" : "s"} and ${pct(s.used)} of the battery`
+        : `found ${s.found} of ${ctx.nPeople} in ${s.looks} look${s.looks === 1 ? "" : "s"}. The last find came at step ${lastGain} with ${pct(usedAt)} of the battery used`;
+      const extra = [s.fa ? `${s.fa} false alarm${s.fa > 1 ? "s" : ""}` : "", s.missed ? `${s.missed} person cell${s.missed > 1 ? "s" : ""} missed by the detector` : ""].filter(Boolean).join(" and ");
+      return `<li><span class="sw" style="background:${p.color}"></span><span><b>${nice(p.name)}</b> ${txt}.${extra ? ` ${extra[0].toUpperCase()}${extra.slice(1)}.` : ""}</span></li>`;
     }).join("")}</ul>`;
   }
 
@@ -223,7 +223,7 @@
     const rows = ctx.panels.map((p, i) => {
       const s = stats(p, k, ctx), r = ctx.ref && ctx.ref.curves[p.name];
       const main = ctx.upload ? `<b class="text-amber-300">${s.det}</b> <span class="text-slate-500">hits</span>`
-        : `<b class="text-emerald-300">${s.found}</b><span class="text-slate-500"> / ${ctx.nPeople}</span> <span class="text-slate-400">(${pct(ctx.nPeople ? s.found / ctx.nPeople : NaN)})</span>`;
+        : `<b class="text-emerald-300">${s.found}</b><span class="text-slate-500"> of ${ctx.nPeople}</span> <span class="text-slate-400">(${pct(ctx.nPeople ? s.found / ctx.nPeople : NaN)})</span>`;
       return `<tr class="${i === ctx.focus ? "row-on" : ""}" data-i="${i}" style="--c:${p.color}">
         <td><span class="flex items-center gap-2"><span class="sw" style="background:${p.color}"></span>${nice(p.name)}</span></td>
         <td class="text-right">${main}</td>
@@ -236,11 +236,11 @@
       </tr>`;
     }).join("");
     const head = `<tr><th class="text-left">Strategy</th><th class="text-right">${ctx.upload ? "Detections" : "Found"}</th>
-      ${ctx.upload ? "" : `<th class="text-right" title="mean share found on all test photos, same world and battery">Test mean</th>`}
-      ${ctx.upload ? "" : `<th class="text-right" title="decision step of the first person found">First find</th>`}
-      <th class="text-right" title="low looks (cells inspected by the detector)">Looks</th>
-      ${ctx.upload ? "" : `<th class="text-right" title="detector fired on a cell with nobody in it">False alarms</th>`}
-      ${ctx.upload || ctx.world === "a3" ? "" : `<th class="text-right" title="looked at a cell with a person but the detector stayed silent">Missed</th>`}
+      ${ctx.upload ? "" : `<th class="text-right" title="Mean share found on all test photos with the same world and battery">Test mean</th>`}
+      ${ctx.upload ? "" : `<th class="text-right" title="Step of the first person found">First find</th>`}
+      <th class="text-right" title="Cells the detector looked at">Looks</th>
+      ${ctx.upload ? "" : `<th class="text-right" title="Detector fired on a cell with nobody in it">False alarms</th>`}
+      ${ctx.upload || ctx.world === "a3" ? "" : `<th class="text-right" title="Looked at a cell with a person but the detector stayed silent">Missed</th>`}
       <th class="text-right">Battery</th></tr>`;
     el.innerHTML = `<table class="score">${head}${rows}</table>`;
     el.querySelectorAll("tr[data-i]").forEach((tr) => (tr.onclick = () => ctx.onFocus && ctx.onFocus(+tr.dataset.i)));
@@ -248,13 +248,13 @@
 
   // ---- test-set context -------------------------------------------------------------------------
   function context(el, ctx) {
-    if (!ctx.ref) { el.innerHTML = `<p class="hint">No test-set reference for this view.</p>`; return; }
+    if (!ctx.ref) { el.innerHTML = `<p class="hint">No test set reference for this view.</p>`; return; }
     const W = 300, rowH = 36, L = 100, R = 46, iw = W - L - R;
     const items = ctx.panels.map((p) => ({ name: nice(p.name), color: p.color, ref: ctx.ref.curves[p.name]?.share,
       photo: ctx.nPeople ? p.frames[p.frames.length - 1].n_found / ctx.nPeople : null }));
-    if (ctx.ref.oracle != null) items.push({ name: "Oracle (knows)", color: "#94a3b8", ref: ctx.ref.oracle, photo: null, oracle: true });
+    if (ctx.ref.oracle != null) items.push({ name: "Perfect search", color: "#94a3b8", ref: ctx.ref.oracle, photo: null, oracle: true });
     const H = items.length * rowH + 26;
-    let s = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="max-width:440px">`;
     items.forEach((it, i) => {
       const y = 8 + i * rowH;
       s += `<g class="barrow" data-i="${i}"><rect x="0" y="${y - 4}" width="${W}" height="${rowH}" fill="transparent"/>`;
@@ -268,12 +268,12 @@
       s += `</g>`;
     });
     s += `</svg>`;
-    el.innerHTML = s + `<p class="hint mt-1">Bars: mean share of people found on all ${ctx.ref.n} locked test photos (${ctx.ref.label}). White marker: this photo.${ctx.ref.oracle != null ? " Oracle knows where people are: the ceiling for this battery." : ""} Hover a bar for the numbers.</p>`;
+    el.innerHTML = s + `<p class="hint mt-1">Bars show the mean share of people found on all ${ctx.ref.n} test photos in the ${ctx.ref.label}. The white marker is this photo.${ctx.ref.oracle != null ? " Perfect search knows where people are, so it is the ceiling for this battery." : ""}</p>`;
     el.querySelectorAll(".barrow").forEach((g) => {
       const it = items[+g.dataset.i];
-      const rows = [["test mean", it.ref == null ? "no test number" : `${(100 * it.ref).toFixed(1)}%`]];
-      if (it.photo != null) rows.push(["this photo", pct(it.photo)]);
-      const sub = it.oracle ? "perfect search: knows where people are" : `${ctx.ref.n} test photos, ${ctx.ref.label}`;
+      const rows = [["Test mean", it.ref == null ? "no test number" : `${(100 * it.ref).toFixed(1)}%`]];
+      if (it.photo != null) rows.push(["This photo", pct(it.photo)]);
+      const sub = it.oracle ? "Knows where people are" : `${ctx.ref.n} test photos, ${ctx.ref.label}`;
       g.addEventListener("pointermove", (e) => showTip(e, it.name, rows, sub, it.color));
       g.addEventListener("pointerleave", hideTip);
     });
@@ -305,9 +305,9 @@
       const top = c.prior.map((p, a) => [a, p, c.detector[a]]).sort((x, y) => y[1] - x[1]).slice(0, 6);
       el.innerHTML = `<div class="grid grid-cols-3 gap-2 text-center">
           ${tile(c.fires.length, "detector hits", "of 48 cells")}
-          ${tile(f3(Math.max(...c.prior)), "max prior", "overview model")}
-          ${tile(`${ctx.seconds ? (ctx.seconds.overview + ctx.seconds.detector).toFixed(1) : "–"} s`, "inference", ctx.full ? "full ensemble" : "quick mode")}</div>
-        <table class="score mt-3"><tr><th class="text-left">Top prior cells</th><th class="text-right">prior</th><th class="text-right">detector p</th></tr>
+          ${tile(f3(Math.max(...c.prior)), "highest prior", "overview model")}
+          ${tile(`${ctx.seconds ? (ctx.seconds.overview + ctx.seconds.detector).toFixed(1) : "–"} s`, "to analyse", ctx.full ? "full ensemble" : "quick mode")}</div>
+        <table class="score mt-3"><tr><th class="text-left">Top cells by prior</th><th class="text-right">Prior</th><th class="text-right">Detector</th></tr>
         ${top.map(([a, p, d]) => `<tr class="linkrow" data-a="${a}"><td>${cellName(a, ctx.grid.cols)}</td><td class="text-right">${f3(p)}</td><td class="text-right ${c.fires.includes(a) ? "text-amber-300 font-semibold" : ""}">${f3(d)}</td></tr>`).join("")}</table>`;
       el.querySelectorAll(".linkrow").forEach((r) => { r.onmouseenter = () => ctx.onHover && ctx.onHover(+r.dataset.a); r.onmouseleave = () => ctx.onHover && ctx.onHover(-1); });
       return;
@@ -317,21 +317,21 @@
     const fpr = st.det_fp + st.det_tn ? st.det_fp / (st.det_fp + st.det_tn) : null;
     el.innerHTML = `
       <div class="grid grid-cols-3 gap-2 text-center">
-        ${tile(c.n_people, "people", `${st.people_cells} cell${st.people_cells === 1 ? "" : "s"}${c.clean ? " · clean" : ""}`)}
+        ${tile(c.n_people, "people", `in ${st.people_cells} cell${st.people_cells === 1 ? "" : "s"}`)}
         ${tile(f3(st.overview_auc), "overview AUC", `test mean ${f3(tov?.within_image_roc_auc)}`)}
-        ${tile(`${st.people_cells_in_top8}/${st.people_cells}`, "in top-8 prior", "people cells")}
+        ${tile(`${st.people_cells_in_top8} of ${st.people_cells}`, "in the top 8", "cells by prior")}
       </div>
-      <div class="mt-3 text-xs text-slate-400">Cell detector if it looked at all 48 cells (frozen threshold):</div>
+      <div class="mt-3 text-xs text-slate-400">If the detector looked at all 48 cells</div>
       <div class="grid grid-cols-[1fr_1fr_1.2fr] gap-2 mt-1.5 items-stretch">
         <div class="cm tp" data-set="tp"><b>${st.det_tp}</b><span>found</span></div>
         <div class="cm fp" data-set="fp"><b>${st.det_fp}</b><span>false alarms</span></div>
         <div class="row-span-2 text-xs space-y-1.5 pl-1 self-center">
           <div>recall <b class="text-slate-100">${pct(rec)}</b> <span class="text-slate-500">(test ${pct(tdet?.recall)})</span></div>
-          <div>false-alarm rate <b class="text-slate-100">${pct(fpr, 1)}</b> <span class="text-slate-500">(test ${pct(tdet?.fpr, 1)})</span></div>
+          <div>false alarm rate <b class="text-slate-100">${pct(fpr, 1)}</b> <span class="text-slate-500">(test ${pct(tdet?.fpr, 1)})</span></div>
           <div>detector AUC <b class="text-slate-100">${f3(st.detector_auc)}</b> <span class="text-slate-500">(test ${f3(tdet?.roc_auc)})</span></div>
         </div>
         <div class="cm fn" data-set="fn"><b>${st.det_fn}</b><span>missed</span></div>
-        <div class="cm tn" data-set="tn"><b>${st.det_tn}</b><span>empty, silent</span></div>
+        <div class="cm tn" data-set="tn"><b>${st.det_tn}</b><span>empty and silent</span></div>
       </div>
       <p class="hint mt-2">Hover a box to see those cells on the maps.</p>`;
     const fires = new Set(c.fires), people = new Set(c.people_cells), all = [...Array(c.prior.length).keys()];
@@ -368,7 +368,7 @@
       gg.imageSmoothingQuality = "high"; gg.drawImage(img, (a % C) * iw, Math.floor(a / C) * ih, iw, ih, x, y, w, h);
     };
     if (!look) {
-      g.fillStyle = "#64748b"; g.font = "500 13px Inter, sans-serif"; g.textAlign = "center"; g.fillText("Drone has not looked at a cell yet", W / 2, H / 2);
+      g.fillStyle = "#64748b"; g.font = "500 13px Inter, sans-serif"; g.textAlign = "center"; g.fillText("The drone has not looked at a cell yet", W / 2, H / 2);
       cap.innerHTML = ""; strip.innerHTML = ""; return;
     }
     const a = look.a, fr = at(p, look.step), prev = at(p, look.step - 1);
@@ -378,7 +378,7 @@
     [[10, 10, 1, 1], [W - 10, 10, -1, 1], [10, H - 10, 1, -1], [W - 10, H - 10, -1, -1]].forEach(([x, y, dx, dy]) => { g.moveTo(x + dx * L, y); g.lineTo(x, y); g.lineTo(x, y + dy * L); });
     g.stroke();
     g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = 1; g.beginPath(); g.moveTo(W / 2 - 10, H / 2); g.lineTo(W / 2 + 10, H / 2); g.moveTo(W / 2, H / 2 - 10); g.lineTo(W / 2, H / 2 + 10); g.stroke();
-    const camTxt = `${nice(p.name).toUpperCase()} · CAM · CELL ${cellName(a, C)} · STEP ${look.step}`;
+    const camTxt = `${nice(p.name).toUpperCase()}   CELL ${cellName(a, C)}   STEP ${look.step}`;
     g.font = "600 11px 'JetBrains Mono', monospace"; g.textAlign = "left";
     g.fillStyle = "rgba(0,0,0,0.6)"; g.fillRect(14, 16, g.measureText(camTxt).width + 14, 20);
     g.fillStyle = "#fff"; g.fillText(camTxt, 21, 30);
@@ -392,8 +392,8 @@
     g.fillStyle = "#06101c"; g.font = "800 13px Inter, sans-serif"; g.textAlign = "center"; g.fillText(label, W / 2, H - 10);
     const detP = ctx.cells && ctx.world !== "a3" ? ctx.cells.detector[a] : null;
     cap.innerHTML = `<div class="grid grid-cols-3 gap-2 text-center">
-      ${tile(f3(prev.belief[a]), "belief before", "chance a person is here")}
-      ${tile(detP == null ? (fired ? "fires" : "silent") : f3(detP), "detector p", detP == null ? "people move: live outcome" : fired ? "above threshold" : "below threshold")}
+      ${tile(f3(prev.belief[a]), "belief before", "chance of a person")}
+      ${tile(detP == null ? (fired ? "fires" : "silent") : f3(detP), "detector", detP == null ? "live outcome" : fired ? "above threshold" : "below threshold")}
       ${tile(f3(fr.belief[a]), "belief after", "Bayes update")}</div>`;
     // strip: the last 8 looks of this drone, newest first
     const looks = [];
@@ -403,7 +403,7 @@
       const c = document.createElement("canvas"); c.width = 96; c.height = 72; c.className = "thumb";
       const f2 = at(p, s), h2 = f2.hit.includes(b), fi = f2.fired.includes(b);
       c.style.borderColor = ctx.upload ? (fi ? "#ffa133" : "rgba(255,255,255,.15)") : h2 ? "#2ee88a" : fi ? "#ff4d4d" : "rgba(255,255,255,.15)";
-      c.title = `step ${s} · cell ${cellName(b, C)} · click to jump there`;
+      c.title = `Step ${s}, cell ${cellName(b, C)}. Click to jump there.`;
       c.onclick = () => ctx.onSeek && ctx.onSeek(s);
       drawCell(c.getContext("2d"), b, 0, 0, 96, 72);
       strip.appendChild(c);
@@ -415,9 +415,9 @@
     const c = ctx.cells, C = ctx.grid.cols, R = ctx.grid.rows, img = ctx.img;
     const list = c.fires.map((a) => [a, c.detector[a]]).sort((x, y) => y[1] - x[1]);
     if (!list.length) { el.innerHTML = `<p class="hint">The detector fired on no cell of this photo.</p>`; return; }
-    el.innerHTML = `<div class="grid grid-cols-3 gap-2">${list.map(([a, p]) => `<figure class="hitfig" data-a="${a}"><canvas width="160" height="120"></canvas>
+    el.innerHTML = `<div class="grid grid-cols-3 sm:grid-cols-4 gap-2">${list.map(([a, p]) => `<figure class="hitfig" data-a="${a}"><canvas width="160" height="120"></canvas>
       <figcaption><span>${cellName(a, C)}</span><b>p ${f3(p)}</b></figcaption></figure>`).join("")}</div>
-      <p class="hint mt-2">Cells where the ResNet-18 detector fires, highest calibrated probability first. Hover a crop to find it on the maps.</p>`;
+      <p class="hint mt-2">Cells where the detector fires, most likely first. Hover a crop to find it on the maps.</p>`;
     el.querySelectorAll(".hitfig").forEach((f) => {
       const a = +f.dataset.a, cv = f.querySelector("canvas"), g = cv.getContext("2d");
       const draw = () => { if (!img.naturalWidth) return; const iw = img.naturalWidth / C, ih = img.naturalHeight / R; g.drawImage(img, (a % C) * iw, Math.floor(a / C) * ih, iw, ih, 0, 0, 160, 120); };

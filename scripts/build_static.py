@@ -11,7 +11,7 @@ The static build keeps two of the three modes without a Python server:
   analyse       : the sample photos (webapp/samples, 2000x1500 test photos) are analysed here with the upload
                   pipeline (webapp.inference.analyze, full ensemble by default) at every battery and saved as
                   data/samples/<photo>_<level>.json (cached in webapp/samples/cache/); uploading your own photo
-                  needs the 12 model weights (about 1 GB): local app only (python -m uvicorn webapp.main:app)
+                  needs the 20 model weights (about 2 GB): local app only (python -m uvicorn webapp.main:app)
 js/static-api.js answers the pages' /api/* calls from these files, so the pages are the same as the local app's.
 
     python scripts/build_static.py --out /tmp/sar_static                         # build only

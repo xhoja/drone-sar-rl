@@ -13,7 +13,7 @@ Device: the Apple-silicon GPU (MPS) when available, else CPU; SAR_DEVICE=cpu|mps
 the same logits as CPU to ~1e-5 and makes the full ensemble about 5x faster on a Mac.
 
 Weights (not in git; see webapp/README.md):
-  webapp/models/overview/<tag>/fold<k>.pt   ConvNeXt-T overview models (ov25_cnx, ov25_cnx_s1)
+  webapp/models/overview/<tag>/fold<k>.pt   ConvNeXt-T overview models (ov25_cnx, _s1, _s2: 15)
   webapp/models/detector/fold<k>.pt         ResNet-18 cell detector r18_centre
   webapp/models/detector_sard/fold<k>.pt    optional: the same 5 folds fine-tuned on 31 SARD video blocks
                                             (notebook 11); threshold + Platt from results/sard/adapt/summary.json
@@ -220,4 +220,4 @@ def analyze(raw: bytes, D, level: int, full: bool = False, detector: str = "heri
     return {"jpeg": buf.getvalue(), "grid": grid_json(env), "battery0": float(env.battery0), "level": level,
             "prior": np.round(sig(s["prior_logit"]).ravel(), 4).tolist(), "detector": np.round(sig(s["det_cal_logit"]).ravel(), 4).tolist(),
             "fires": np.flatnonzero(fires).tolist(), "panels": panels, "seconds": s["seconds"], "n_models": s["n_models"],
-            "tta": s["tta"], "full": s["full"], "detector": detector}
+            "tta": s["tta"], "full": s["full"], "detector_name": detector}
