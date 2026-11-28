@@ -1,0 +1,22 @@
+/Users/user/Desktop/Masters/Semester 3/Deep Learning & Reinforcement Learning/DroneProject/src/sar/overview.py:80: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /Users/runner/work/pytorch/pytorch/torch/csrc/utils/tensor_numpy.cpp:219.)
+  x = torch.from_numpy(images).to(device).permute(0, 3, 1, 2).float().div_(255)
+  1106/1981 units, 1.64 s/unit, ~24 min left
+  1156/1981 units, 1.63 s/unit, ~22 min left
+  1206/1981 units, 1.64 s/unit, ~21 min left
+  1256/1981 units, 1.63 s/unit, ~20 min left
+  1306/1981 units, 1.62 s/unit, ~18 min left
+  1356/1981 units, 1.62 s/unit, ~17 min left
+  1406/1981 units, 1.62 s/unit, ~16 min left
+  1456/1981 units, 1.62 s/unit, ~14 min left
+  1506/1981 units, 1.62 s/unit, ~13 min left
+  1556/1981 units, 1.62 s/unit, ~11 min left
+  1606/1981 units, 1.61 s/unit, ~10 min left
+  1656/1981 units, 1.61 s/unit, ~9 min left
+  1706/1981 units, 1.61 s/unit, ~7 min left
+  1756/1981 units, 1.61 s/unit, ~6 min left
+  1806/1981 units, 1.61 s/unit, ~5 min left
+  1856/1981 units, 1.61 s/unit, ~3 min left
+  1906/1981 units, 1.61 s/unit, ~2 min left
+  1956/1981 units, 1.61 s/unit, ~1 min left
+  1981/1981 units, 1.61 s/unit, ~0 min left
+wrote data/processed/sard_native.npz: 1981 units, 5669 people (24.8 min)
