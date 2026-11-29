@@ -78,6 +78,9 @@
       const nFires = ctx.upload ? ctx.cells.fires.length : 0, fires = ctx.upload ? new Set(ctx.cells.fires) : null;
       this.val = (f) => (ctx.upload ? (nFires ? f.path.filter((a) => fires.has(a)).length / nFires : 0) : ctx.nPeople ? f.n_found / ctx.nPeople : 0);
       this.used = (f) => (ctx.battery0 - f.battery) / ctx.battery0;
+      // widen the right margin so the longest line label fits (10.5px Inter is about 5.9px per character)
+      this.R = Math.max(104, 24 + Math.ceil(Math.max(...ctx.panels.map((p) => nice(p.name).length)) * 5.9));
+      this.W = this.L + this.iw + this.R; this.svg.setAttribute("viewBox", `0 0 ${this.W} ${this.H}`);
       // axes
       const g = this.gAxes; g.innerHTML = "";
       for (const v of [0, 0.25, 0.5, 0.75, 1]) {
