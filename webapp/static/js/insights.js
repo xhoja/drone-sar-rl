@@ -249,12 +249,13 @@
   // ---- test-set context -------------------------------------------------------------------------
   function context(el, ctx) {
     if (!ctx.ref) { el.innerHTML = `<p class="hint">No test set reference for this view.</p>`; return; }
-    const W = 300, rowH = 36, L = 100, R = 46, iw = W - L - R;
     const items = ctx.panels.map((p) => ({ name: nice(p.name), color: p.color, ref: ctx.ref.curves[p.name]?.share,
       photo: ctx.nPeople ? p.frames[p.frames.length - 1].n_found / ctx.nPeople : null }));
     if (ctx.ref.oracle != null) items.push({ name: "Perfect search", color: "#94a3b8", ref: ctx.ref.oracle, photo: null, oracle: true });
+    // label column sized to the longest strategy name (11.5px Inter is about 6.4px per character)
+    const rowH = 36, R = 46, iw = 154, L = Math.max(100, Math.ceil(Math.max(...items.map((it) => it.name.length)) * 6.4) + 12), W = L + iw + R;
     const H = items.length * rowH + 26;
-    let s = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="max-width:440px">`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="max-width:${Math.round(W * 1.47)}px">`;
     items.forEach((it, i) => {
       const y = 8 + i * rowH;
       s += `<g class="barrow" data-i="${i}"><rect x="0" y="${y - 4}" width="${W}" height="${rowH}" fill="transparent"/>`;
@@ -347,16 +348,20 @@
   const tile = (v, label, sub) => `<div class="tile"><div class="text-lg font-bold text-white font-mono">${v}</div><div class="text-[11px] text-slate-300">${label}</div><div class="text-[10px] text-slate-500">${sub}</div></div>`;
 
   // ---- drone camera -----------------------------------------------------------------------------
-  function lastLook(p, k, n) {
-    const fr = at(p, k);
-    for (let i = fr.path.length - 1; i >= 0; i--) if (fr.path[i] < n) return { a: fr.path[i], step: i + 1 };
-    return null;
-  }
+  /* The camera keeps its own place in the drone's looks, separate from the timeline. The slider and
+     the thumbnails choose which look it shows; at the right end it follows the latest look again. */
   function camera(cv, strip, cap, ctx, k) {
     const p = ctx.panels[ctx.focus], n = ctx.grid.rows * ctx.grid.cols, C = ctx.grid.cols, R = ctx.grid.rows;
-    const look = p ? lastLook(p, k, n) : null;
-    const key = `${ctx.id}|${ctx.focus}|${look ? look.step : -1}|${ctx.img && ctx.img.complete}`;
+    const looks = [];
+    if (p) at(p, k).path.forEach((b, i) => { if (b < n) looks.push({ a: b, step: i + 1 }); });
+    const who = `${ctx.id}|${ctx.focus}`;
+    if (cv._who !== who) { cv._who = who; cv._follow = true; cv._sel = null; }
+    let sel = looks.length - 1;
+    if (!cv._follow && cv._sel != null) { const j = looks.findIndex((l) => l.step === cv._sel); if (j >= 0) sel = j; else cv._follow = true; }
+    const look = looks.length ? looks[sel] : null;
+    const key = `${who}|${look ? look.step : -1}|${looks.length}|${ctx.img && ctx.img.complete}`;
     if (cv._key === key) return; cv._key = key;
+    const pick = (j) => { cv._follow = j === looks.length - 1; cv._sel = looks[j].step; camera(cv, strip, cap, ctx, k); };
     const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
     cv.width = W * dpr; cv.height = H * dpr;
     const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -369,7 +374,9 @@
     };
     if (!look) {
       g.fillStyle = "#64748b"; g.font = "500 13px Inter, sans-serif"; g.textAlign = "center"; g.fillText("The drone has not looked at a cell yet", W / 2, H / 2);
-      cap.innerHTML = ""; strip.innerHTML = ""; return;
+      cap.innerHTML = ""; strip.innerHTML = "";
+      const w0 = document.getElementById("camRangeWrap"); if (w0) w0.classList.add("hidden");
+      return;
     }
     const a = look.a, fr = at(p, look.step), prev = at(p, look.step - 1);
     drawCell(g, a, 0, 0, W, H);
@@ -395,19 +402,29 @@
       ${tile(f3(prev.belief[a]), "belief before", "chance of a person")}
       ${tile(detP == null ? (fired ? "fires" : "silent") : f3(detP), "detector", detP == null ? "live outcome" : fired ? "above threshold" : "below threshold")}
       ${tile(f3(fr.belief[a]), "belief after", "Bayes update")}</div>`;
-    // strip: the last 8 looks of this drone, newest first
-    const looks = [];
-    for (let i = fr.path.length - 1; i >= 0 && looks.length < 8; i--) if (fr.path[i] < n) looks.push([fr.path[i], i + 1]);
+    // strip: 8 looks in flight order around the one shown; click one to show it (the timeline stays put)
+    const N = 8, start = Math.min(Math.max(0, sel - N + 1 + (cv._follow ? 0 : 3)), Math.max(0, looks.length - N));
     strip.innerHTML = "";
-    looks.forEach(([b, s]) => {
+    looks.slice(start, start + N).forEach((l, j) => {
+      const b = l.a, s = l.step;
       const c = document.createElement("canvas"); c.width = 96; c.height = 72; c.className = "thumb";
       const f2 = at(p, s), h2 = f2.hit.includes(b), fi = f2.fired.includes(b);
       c.style.borderColor = ctx.upload ? (fi ? "#ffa133" : "rgba(255,255,255,.15)") : h2 ? "#2ee88a" : fi ? "#ff4d4d" : "rgba(255,255,255,.15)";
-      c.title = `Step ${s}, cell ${cellName(b, C)}. Click to jump there.`;
-      c.onclick = () => ctx.onSeek && ctx.onSeek(s);
+      if (s === look.step) c.style.outline = "2px solid #f8fafc";
+      c.title = `Step ${s}, cell ${cellName(b, C)}. Click to show it.`;
+      c.onclick = () => pick(start + j);
       drawCell(c.getContext("2d"), b, 0, 0, 96, 72);
       strip.appendChild(c);
     });
+    const wrap = document.getElementById("camRangeWrap"), range = document.getElementById("camRange"), lab = document.getElementById("camRangeLab");
+    if (wrap && range) {
+      wrap.classList.toggle("hidden", looks.length < 2);
+      range.max = looks.length - 1; range.value = sel;
+      range.oninput = () => pick(+range.value);
+    }
+    if (lab) lab.textContent = `Look ${sel + 1} of ${looks.length}${cv._follow ? ", latest" : ""}`;
+    const sub = document.getElementById("camSub");
+    if (sub) sub.textContent = cv._follow ? "Last look of the highlighted drone" : "Look you picked. Slide right for the latest";
   }
 
   // ---- upload: gallery of detector hits ---------------------------------------------------------

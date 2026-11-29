@@ -139,6 +139,10 @@
           <canvas id="cam" class="cam mt-2"></canvas>
           <div id="camCap" class="mt-2"></div>
           <div id="camStrip" class="flex gap-1.5 mt-2 overflow-hidden"></div>
+          <div id="camRangeWrap" class="hidden mt-2 flex items-center gap-3">
+            <input id="camRange" type="range" min="0" max="0" step="1" value="0" class="flex-1 min-w-0 accent-sky-400" aria-label="Choose which looks the strip shows">
+            <span id="camRangeLab" class="hint whitespace-nowrap"></span>
+          </div>
         </div>
         <div class="panel p-4 lg:col-span-8 self-start">
           <h3 class="h3">Scoreboard <span class="sub" id="scoreSub">Click a row to highlight that drone</span></h3>
