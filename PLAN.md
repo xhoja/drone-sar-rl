@@ -266,7 +266,7 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] Report, 6 pages PDF + appendix figure (`report/report.pdf`, done ahead of schedule, 25–26 Nov)
 - [x] Slides with speaker notes (22 slides incl. backups)
 - [x] Post-review checks and one-command reproducibility (26 Nov, see §0)
-- [ ] Canva pass, re-export `.pptx`, commit
+- [x] Canva pass, re-export `.pptx` + PDF, commit (29 Nov, c1c8336)
 
 ### 7–10 Dec: buffer, rehearse twice, test `bash scripts/demo.sh` offline, present on Thu 10 Dec
 
