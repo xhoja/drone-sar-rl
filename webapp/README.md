@@ -68,7 +68,7 @@ Drive `results_sync/webapp_photos.zip`):
 - `webapp/samples/<photo>.jpg`: 8 test photos at 2000x1500 for the analyse demo (`/api/samples`). Locked-test photos
   only: the models never saw them. At this size a cell is about 250 px, close to the detector's 256 px input.
 
-## Numbers and deployment
+## Numbers
 
 - `python scripts/webapp_metrics.py` recomputes `webapp/metrics.json` from committed results.
 - `python scripts/webapp_curves.py` (about 20 s) flies every strategy on all test photos through `/api/search` and
@@ -76,28 +76,3 @@ Drive `results_sync/webapp_photos.zip`):
   the notebook 06 table (checked in `tests/test_webapp.py`).
 - Strategy colours are checked with a colour-vision validator against the dark panel (lawnmower amber, greedy green,
   scan-greedy blue, agent pink); names always sit next to the colour.
-### Online version (static Space, free): https://huggingface.co/spaces/xhoja/drone-sar-mission-control
-
-```bash
-hf auth login                                                    # write token, once
-python scripts/build_static.py --out /tmp/sar_static --repo xhoja/drone-sar-mission-control
-```
-
-`build_static.py` (about 20 s, 138 MB; the first run also analyses the samples, about 10 min, cached in `webapp/samples/cache/`) turns the app into plain files that the free static Space can host:
-
-| Mode | Online | How |
-|---|---|---|
-| Test missions | yes | all 1,515 searches the page can ask for (101 photos × static / moving-people / altitude with 3 scan costs × batteries 16/24/32), recorded through the same `webapp.main.search` route, as `data/search/*.json` |
-| Play, static world | yes | `js/static-play.js`, a JavaScript port of `SearchEnv` (battery rule, detector outcomes, `BeliefModel.update`); `tests/test_static_play.py` checks it against the server's `/api/play` routes step by step |
-| Play, moving people | local only | people's walks come from numpy's random generator |
-| Analyse: sample photos | yes | analysed at build time with the full ensemble at every battery (`data/samples/*.json`) |
-| Analyse: your own photo | local only | needs the 20 model weights (about 2 GB) |
-
-`js/static-api.js` (added to the pages only by the build) answers the pages' `/api/*` calls from these files, so
-the pages are the same as the local app's. The Space is a copy of the build, not of the repo: rerun the command
-above after changing the app.
-
-### Docker Space (all modes; needs Hugging Face PRO on CPU hardware)
-
-`python scripts/build_space.py --out /tmp/sar_space [--repo USER/SPACE]` bundles only what the app reads
-(about 8 MB plus weights) with the `Dockerfile`, and uploads it to a Hugging Face Space (Docker SDK, port 7860).
