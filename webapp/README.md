@@ -30,7 +30,7 @@ fonts (latin subsets, SIL OFL) are vendored in `webapp/static/vendor/`. The loca
 
 ## Upload mode: model weights (not in git)
 
-Download them with `python scripts/reproduce.py weights` (Hugging Face), or copy the checkpoints from Google Drive (`MyDrive/drone-sar-rl/checkpoints/`):
+Download them with `python scripts/reproduce.py weights` ([Hugging Face](https://huggingface.co/xhoja/drone-sar-weights), public), or copy the checkpoints from Google Drive (`MyDrive/drone-sar-rl/checkpoints/`):
 
 ```
 webapp/models/overview/ov25_cnx/fold0.pt ... fold4.pt      # ConvNeXt-T overview, seed 0

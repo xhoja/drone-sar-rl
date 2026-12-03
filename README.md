@@ -5,7 +5,7 @@
 > **Master's project, Deep Learning & Reinforcement Learning**<br>
 > Real aerial search-and-rescue photos, a battery-limited drone, and the question of when learning beats a simple rule.
 
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-2.14-EE4C2C?logo=pytorch&logoColor=white) ![Stable-Baselines3](https://img.shields.io/badge/Stable--Baselines3-2.9-2E7D32) ![Gymnasium](https://img.shields.io/badge/Gymnasium-1.3-0081A5) ![FastAPI](https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white) ![ConvNeXt-Tiny](https://img.shields.io/badge/ConvNeXt--Tiny-Overview%20prior-6A1B9A) ![ResNet-18](https://img.shields.io/badge/ResNet--18-Cell%20detector-E65100) ![MaskablePPO](https://img.shields.io/badge/MaskablePPO-Search%20agent-D6336C) ![YOLO11](https://img.shields.io/badge/YOLO11s-Detector%20check-00B4D8) ![SAM](https://img.shields.io/badge/SAM-Findability-455A64) ![Colab](https://img.shields.io/badge/Colab-T4%20training-F9AB00?logo=googlecolab&logoColor=white) ![License](https://img.shields.io/badge/License-MIT-yellow)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-2.14-EE4C2C?logo=pytorch&logoColor=white) ![Stable-Baselines3](https://img.shields.io/badge/Stable--Baselines3-2.9-2E7D32) ![Gymnasium](https://img.shields.io/badge/Gymnasium-1.3-0081A5) ![FastAPI](https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white) ![ConvNeXt-Tiny](https://img.shields.io/badge/ConvNeXt--Tiny-Overview%20prior-6A1B9A) ![ResNet-18](https://img.shields.io/badge/ResNet--18-Cell%20detector-E65100) ![MaskablePPO](https://img.shields.io/badge/MaskablePPO-Search%20agent-D6336C) ![YOLO11](https://img.shields.io/badge/YOLO11s-Detector%20check-00B4D8) ![SAM](https://img.shields.io/badge/SAM-Findability-455A64) ![Colab](https://img.shields.io/badge/Colab-T4%20training-F9AB00?logo=googlecolab&logoColor=white) ![Hugging Face](https://img.shields.io/badge/Hugging%20Face-weights-FFD21E?logo=huggingface&logoColor=black) ![License](https://img.shields.io/badge/License-MIT-yellow)
 
 ---
 
@@ -151,6 +151,8 @@ pip install -r requirements.txt
 python scripts/reproduce.py            # rebuilds Table 2, re-runs rules, replays 69 agents
 python scripts/reproduce.py weights    # 342 weight files (2.27 GB), SHA-256 checked
 ```
+
+Weights are in the Hugging Face repo [`xhoja/drone-sar-weights`](https://huggingface.co/xhoja/drone-sar-weights) (public, no login needed).
 
 **Retrain from the photos:** open a notebook in Colab (*File → Open notebook → GitHub*) and *Run all*. `00_colab_setup` explains the one-time `GH_TOKEN` secret; the HERIDAL zip is cached on Drive. Locally:
 
