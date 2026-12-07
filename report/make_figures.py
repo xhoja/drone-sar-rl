@@ -122,8 +122,74 @@ def fig_agreement():
     fig.tight_layout(); fig.savefig(OUT / "agreement.pdf", bbox_inches="tight"); plt.close(fig)
 
 
+def fig_motion_sweep():
+    """PPO minus best rule vs. how fast people move, per battery, with 95 % bootstrap bands (results/motion_sweep)."""
+    import csv
+    rows = list(csv.DictReader((R / "motion_sweep" / "summary.csv").open()))
+    fig, ax = plt.subplots(figsize=(3.3, 2.2))
+    for lvl, col in [("16", "#9aa"), ("24", C["fa"]), ("32", C["ppo"])]:
+        r = sorted((float(x["move_rate"]), float(x["gain"]), float(x["ci_lo"]), float(x["ci_hi"]), float(x["holm_p"]))
+                   for x in rows if x["battery"] == lvl)
+        m, g, lo, hi, p = map(np.array, zip(*r))
+        ax.fill_between(m, lo, hi, color=col, alpha=0.15, lw=0)
+        ax.plot(m, g, "-", color=col, lw=1.4, label=f"battery {lvl}")
+        sig = p < 0.05
+        ax.plot(m[sig], g[sig], "o", color=col, ms=4.5, mec="k", mew=0.6)
+        ax.plot(m[~sig], g[~sig], "o", color=col, ms=3)
+    ax.axhline(0, color="k", lw=0.6)
+    ax.axvspan(0.02, 0.06, color="#f3e6a6", alpha=0.45, lw=0, zorder=0)
+    ax.text(0.04, 0.036, "learning\npays", ha="center", va="top", fontsize=6.5, color="#7a6200")
+    ax.set_xlabel("move rate (random steps per unit of flight)")
+    ax.set_ylabel("PPO $-$ best rule\n(share found)")
+    ax.set_ylim(-0.03, 0.04)
+    ax.legend(frameon=False, fontsize=6.3, loc="lower right")
+    fig.tight_layout(); fig.savefig(OUT / "motion_sweep.pdf", bbox_inches="tight"); plt.close(fig)
+
+
+def fig_sard():
+    """SARD (second dataset): share found at battery 32, zero-shot -> recalibrated -> fine-tuned detector
+    (results/sard/adapt/search_table.csv, perception.csv)."""
+    import csv
+    tab = [x for x in csv.DictReader((R / "sard" / "adapt" / "search_table.csv").open())
+           if x["detector"] == "cnn" and x["level"] == "32"]
+    per = {x["variant"]: float(x["recall"]) for x in csv.DictReader((R / "sard" / "adapt" / "perception.csv").open())}
+    variants = [("zero_shot", "zero-shot"), ("recal", "re-calibrated\n(11 blocks)"), ("finetune", "fine-tuned\n(730 frames)")]
+    pol = [("lawnmower", "lawnmower", C["orange"]), ("greedy_distance", "greedy-distance", C["blue"]), ("ppo", "PPO", C["ppo"])]
+    get = {(x["variant"], x["policy"]): (float(x["share"]), float(x["ci_lo"]), float(x["ci_hi"])) for x in tab}
+    fig, ax = plt.subplots(figsize=(3.4, 2.3))
+    x = np.arange(len(variants)); w = 0.26
+    for k, (p, lab, col) in enumerate(pol):
+        v = np.array([get[(vv, p)] for vv, _ in variants])
+        ax.bar(x + (k - 1) * w, v[:, 0], w, color=col, label=lab,
+               yerr=[v[:, 0] - v[:, 1], v[:, 2] - v[:, 0]], error_kw={"lw": 0.6, "capsize": 1.5})
+    orc = [get[(vv, "oracle")][0] for vv, _ in variants]
+    for xi, o in zip(x, orc):
+        ax.plot([xi - 1.6 * w, xi + 1.6 * w], [o, o], "k--", lw=0.8)
+    ax.plot([], [], "k--", lw=0.8, label="oracle")
+    for xi, (vv, _) in zip(x, variants):
+        ax.text(xi, 1.06, f"recall {per[vv]:.2f}", ha="center", fontsize=6.3, color="#444")
+    ax.set_xticks(x, [v[1] for v in variants], fontsize=6.8)
+    ax.set_ylabel("share found (battery 32)"); ax.set_ylim(0, 1.12)
+    ax.legend(frameon=False, fontsize=6.0, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.22), handlelength=1.4, columnspacing=0.8)
+    fig.tight_layout(); fig.savefig(OUT / "sard.pdf", bbox_inches="tight"); plt.close(fig)
+
+
+def fig_example_strip():
+    """Crop the moving-people test episode strip (figures/gifs, made in notebook 06): drop the old title and legend lines."""
+    from PIL import Image
+    im = Image.open(REPO / "figures" / "gifs" / "a3_test_best_test_MOB_0002_strip.png")
+    w, h = im.size
+    crop = np.asarray(im.convert("RGB").crop((0, int(0.075 * h), w, int(0.95 * h))))
+    fig = plt.figure(figsize=(crop.shape[1] / 200, crop.shape[0] / 200))
+    fig.add_axes([0, 0, 1, 1]).imshow(crop, interpolation="none"); fig.axes[0].axis("off")
+    fig.savefig(OUT / "example_strip.pdf", dpi=200); plt.close(fig)
+
+
 if __name__ == "__main__":
     fig_training()
     fig_learning_gain()
     fig_agreement()
+    fig_motion_sweep()
+    fig_sard()
+    fig_example_strip()
     print("written:", sorted(p.name for p in OUT.glob("*.pdf")))
