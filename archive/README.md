@@ -23,6 +23,6 @@ Paths inside these notebooks refer to the repository layout at the time they ran
 
 | Path | What it was | Superseded by |
 |---|---|---|
-| `notebooks/05_environment_baselines_prior_v1.ipynb` | Environment and baselines on `episodes.npz` (prior `reg_128`, executed on Colab) | `notebooks/05_environment_baselines` with `PRIOR = "ov2"` (prior from notebook 02b) |
+| `notebooks/05_environment_baselines_prior_v1.ipynb` | Environment and baselines on `episodes.npz` (prior `reg_128`, executed on Colab) | `notebooks/04_environment_baselines` with `PRIOR = "ov2"` (prior from notebook 02b) |
 
 Results of these runs stay where they were written (`results/env/`, `figures/env/`), next to the v2 results in `results/env_ov2/`, `figures/env_ov2/`.

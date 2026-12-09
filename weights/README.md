@@ -1,6 +1,5 @@
 ---
-license: other
-license_name: research-only
+license: cc-by-3.0
 tags:
   - reinforcement-learning
   - search-and-rescue
@@ -40,7 +39,7 @@ test with all 15 (`scripts/test_full_prior.py`) moves PPO by at most 0.008.
 ```bash
 git clone https://github.com/xhoja/drone-sar-rl && cd drone-sar-rl
 pip install -r requirements.txt
-python scripts/reproduce.py weights      # download + verify checksums (~1.2 GB)
+python scripts/reproduce.py weights      # download + verify checksums (~2.3 GB)
 python scripts/reproduce.py              # tables, rules, agents, analyses (~5 min, CPU)
 ```
 
@@ -49,4 +48,5 @@ re-simulates the hand-written strategies (54 numbers), replays all 69 saved agen
 table episode by episode, and re-runs the statistics scripts. No GPU, no Google Drive and no
 dataset are needed. Retraining the models needs the HERIDAL photos and the notebooks.
 
-Trained on HERIDAL (University of Split). Use for research and teaching only.
+Trained on HERIDAL (University of Split, CC BY 3.0); the weights are derived from it and released under the same
+licence. Please cite Božić-Štulić, Marušić and Gotovac, *IJCV* 127(9):1256–1278, 2019.

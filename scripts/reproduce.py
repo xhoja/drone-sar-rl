@@ -14,7 +14,7 @@ Stages (each prints PASS / FAIL lines and writes results/reproduce/<stage>.json)
             threshold study, test intervals, report figures) and compare their tables with the
             committed ones.                                                                ~5 min
   weights   Download all model weights from the Hugging Face model repo into their repo paths
-            and verify them against weights/MANIFEST.sha256.                                ~1 GB
+            and verify them against weights/MANIFEST.sha256.                              ~2.3 GB
 
     python scripts/reproduce.py                     # tables + rules + agents + analyses
     python scripts/reproduce.py tables              # one stage

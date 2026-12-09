@@ -116,3 +116,7 @@ results/test/blocks_pool_and_test.npz
 webapp/models/
 webapp/thumbs/
 webapp/samples/
+
+# local submission bundle and personal notes (not part of the repo)
+Final_Submission/
+Claude outputs/

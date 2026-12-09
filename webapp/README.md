@@ -25,8 +25,7 @@ bash scripts/demo.sh        # checks weights / photos / samples, starts the serv
 ```
 
 No internet needed: Tailwind (3.4.5 Play CDN build), Three.js r128 + OrbitControls and the Inter / JetBrains Mono
-fonts (latin subsets, SIL OFL) are vendored in `webapp/static/vendor/`. The local app is the complete version
-(own-photo upload, moving-people play); the static Space is a subset and needs to be public to load its files.
+fonts (latin subsets, SIL OFL) are vendored in `webapp/static/vendor/`.
 
 ## Upload mode: model weights (not in git)
 

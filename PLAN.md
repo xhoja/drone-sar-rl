@@ -1,6 +1,6 @@
 # PLAN: Can a Drone Learn Where to Look? Deep RL for Drone Search-and-Rescue
 
-*Last updated: 2026-11-27 (all experiments done, SARD zero-shot + few-label adaptation added; report and slides drafted; see §10). Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
+*Last updated: 2026-12-09. **Project complete**: all experiments, the locked test, SARD validation, report, slides, web app and public release are done (see §10). Schedule: Mon 2 Nov – Thu 10 Dec 2026. **Presentation (10 min) on Thu 10 Dec 2026**; report (4–6 pages, PDF) and public Colab links due then. Budget: about 10–12 h/week, one person.*
 
 Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/1VqGzphRrcHfp1LVUngnvK>. Professor-facing proposal: <https://claude.ai/artifact/2pKswHysQXU96vyGhxHE2r>.
 
@@ -32,7 +32,7 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Out-of-fold features for RL | Detector and overview scores fed to RL for a training image must come from the fold model that did **not** train on that image (out-of-fold predictions). Otherwise RL learns to trust over-confident scores and collapses on test | 2026-11-03 (proposed) |
 | Final supervised models | 5-fold ensemble (mean of fold models) + flip test-time augmentation; ensemble spread doubles as an uncertainty estimate | 2026-11-03 (proposed) |
 | **Official test set is contaminated** | Notebook 01 (2026-11-03): 75 of 101 test photos have an image-hash twin in train (median distance 0 bits), and 64 have a train photo with the same people within 10 px, i.e. the same photo annotated twice. Test codes GRO = train GOR and MOB = train BLA, so only BLI and CAB are truly unseen sites. Duplicates never cross our CV folds. **Decision:** primary test numbers on the de-duplicated subset `data/processed/test_clean.json` (26 photos / 156 people after box match + hash check, notebook 02; box match alone left 37 / 204), secondary on the full official test only for comparison with published HERIDAL results, clearly flagged; CV out-of-fold results (1,546 photos) reported as the main evidence | 2026-11-03 (**accepted**) |
-| Extras ("wow" tiers) | Tier 1: calibrated belief map, Grad-CAM, learning curves, Gradio demo. Tier 2: tiled YOLO person detector with AP vs. literature; SAM box-prompted person masks + "what makes a person findable from altitude" analysis. Tier 3: altitude/zoom action. See §7 | 2026-11-03 (proposed) |
+| Extras ("wow" tiers) | Tier 1: calibrated belief map, Grad-CAM, learning curves, Gradio demo. Tier 2: tiled YOLO person detector with AP vs. literature; SAM box-prompted person masks + "what makes a person findable from altitude" analysis. Tier 3: altitude/zoom action. See §7. All tiers delivered (Gradio replaced by the FastAPI web app) | 2026-11-03 |
 | Notebooks | One executed notebook per stage (outputs kept), each ending with a "what we tried / what we changed" log. Week-1 gate notebooks, scripts and results moved to `archive/week1/` | 2026-11-03 (proposed) |
 
 | Cell label rule + detector | **ResNet-18, centre labels** (OOF AP 0.745), chosen by the pre-registered simplicity rule; soft labels 0.776 (+0.031 paired, 4/5 folds, not significant). Scratch CNN fails (AP 0.060) | 2026-11-05 |
@@ -58,12 +58,15 @@ Living version with diagrams (pre-v2, out of date): <https://claude.ai/artifact/
 | Greedy agreement | Static PPO picks greedy-posterior's cell in 99 % of decisions (96 % test); moving agents override it in 24–50 %, and the overrides carry the gain | 2026-11-25 |
 | YOLO (`03d`) | Tiled YOLO11s, fold 0 only, exploratory (after the lockbox): cell AP .793 vs .832 for the ResNet-18, same within-photo ranking; detector choice holds | 2026-11-26 |
 | Post-review checks | TOST equivalence (±0.01), test bootstrap intervals, motion-rate sweep (inverted U: gain only at slow movement 0.025–0.05), false-alarm audit (precision ≥ .69), pooled threshold (gaps move ≤ .005); fair-chance PPO skipped (existing runs answer it) | 2026-11-26 |
-| Reproducibility | `scripts/reproduce.py`: Table 2 (90 numbers), rules (54), 69 saved agents and 6 analysis scripts all reproduce; 329 weight files in the HF model repo (342 since 27 Nov, with the 8 retrained overview folds and the 5 SARD detector folds) `xhoja/drone-sar-weights` (private) | 2026-11-26 |
+| Reproducibility | `scripts/reproduce.py`: Table 2 (90 numbers), rules (54), 69 saved agents and 6 analysis scripts all reproduce; 329 weight files in the HF model repo (342 since 27 Nov, with the 8 retrained overview folds and the 5 SARD detector folds) `xhoja/drone-sar-weights` (public since 3 Dec, CC BY 3.0) | 2026-11-26 |
 | SARD (`08`) | Zero-shot second dataset, frozen everything, native + 2×2 mosaic framings, 84-block bootstrap: prior transfers (AUC .944), detector recall .49–.58 at the frozen threshold; every strategy comparison keeps its sign, PPO = greedy-posterior within .002 | 2026-11-27 |
 | SARD adaptation (`08b`) | Zero-shot rule lifted on purpose to test the diagnosis. Block split 31 train / 11 calib / 42 test. Recal (threshold + Platt on calib): recall .48 → .65, AP unchanged, PPO @32 .47 → .64. Fine-tune 5 detector folds on train (6–8 epochs, early stop on calib AP): AP .55 → .92, recall .95 at 5 % FPR, PPO @32 .95 (oracle .98; +.48, CI .39–.56). Planner unchanged; detector was the whole gap | 2026-11-27 |
 | Lost checkpoints (`02c`) | 8 overview folds retrained on T4, OOF max abs diff 0.0 vs originals. Test re-run with all 15 (robustness only, locked numbers kept): prior AUC .973 → .975, PPO moves ≤ .008, every strategy ≤ .026, all CIs of the change include 0, PPO still = greedy-posterior | 2026-11-27 |
 
-**Pending:** nothing experimental (SARD external validation `08` and few-label adaptation `08b` done 27 Nov; report updated). The web app is an optional extra and runs locally.
+| Release | GitHub repo and Hugging Face weights made public; HF Space dropped, web app runs locally (`bash scripts/demo.sh`) | 2026-12-03 |
+| Report final | Rewritten to the final state: 15-model re-run recorded as closed, new figures (move-rate sweep, SARD adaptation, miss breakdown), appendix removed so no figure follows Limitations; 8 pages incl. references | 2026-12-07 |
+
+**Pending:** nothing. The project is complete as of 9 Dec 2026; only the talk on 10 Dec remains.
 
 ---
 
@@ -263,12 +266,17 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 - [x] G: `09` Gradio demo + GIFs (19 Nov; GIFs on full photos via Colab, app in demo/app.py)
 
 ### Week of 30 Nov–6 Dec: report and slides
-- [x] Report, 6 pages PDF + appendix figure (`report/report.pdf`, done ahead of schedule, 25–26 Nov)
-- [x] Slides with speaker notes (22 slides incl. backups)
+- [x] Report (`report/report.pdf`): first version 25–26 Nov, SARD added 27 Nov, final rewrite 7 Dec (8 pages incl. references, no appendix)
+- [x] Slides with speaker notes (final deck: 25 slides, `Presentation/`)
 - [x] Post-review checks and one-command reproducibility (26 Nov, see §0)
 - [x] Canva pass, re-export `.pptx` + PDF, commit (29 Nov, c1c8336)
 
-### 7–10 Dec: buffer, rehearse twice, test `bash scripts/demo.sh` offline, present on Thu 10 Dec
+### 1–9 Dec: release and final pass
+- [x] Repo and HF weights public, Space link removed (3 Dec)
+- [x] Report final rewrite (7 Dec)
+- [x] Whole-repo consistency pass: README, PLAN, sub-READMEs, weights card licence (9 Dec)
+
+### 10 Dec: present (10 min), demo with `bash scripts/demo.sh` offline
 
 ---
 
@@ -294,23 +302,26 @@ Each notebook ends with a "What we tried → what we changed" table copied from 
 
 ```
 drone-sar-rl/
-├── PLAN.md  README.md  requirements.txt  pyproject.toml  .gitignore
-├── configs/                 # overview.yaml, detector.yaml, yolo.yaml, ppo.yaml, reinforce.yaml
-├── data/raw/                # HERIDAL zip + extracted (gitignored)
-├── data/processed/          # overviews, patches, features (gitignored); splits.json, folds.json (committed)
+├── PLAN.md  README.md  LICENSE  requirements.txt  pyproject.toml  .gitignore
+├── data/processed/          # folds.json, splits, test_clean.json, episode files (committed); raw photos gitignored
 ├── src/sar/
-│   ├── data.py              # VOC parsing, labels, overview, patches, splits, folds
-│   ├── metrics.py           # within-image AUC, per-image recall@k, ECE, cluster bootstrap
+│   ├── data.py              # VOC parsing, labels, overviews, patches, folds
+│   ├── metrics.py           # within-image AUC, recall@k, ECE, cluster bootstrap
 │   ├── overview.py          # overview FCN, training loop, calibration
 │   ├── detector.py          # ResNet-18 / scratch CNN, training, thresholding
-│   ├── features.py          # out-of-fold scores, ensemble, uncertainty
-│   ├── belief.py            # Bayesian belief map
-│   ├── env.py               # Gymnasium SearchEnv (battery, mask)
+│   ├── yolo.py              # tiled YOLO11s check (03d)
+│   ├── env.py               # Gymnasium SearchEnv: belief map, battery, mask
+│   ├── worlds.py            # mosaic, time-critical, moving people, altitude
 │   ├── baselines.py         # random, lawnmower, centre-first, greedy x3, oracle
-│   ├── agents.py            # MaskablePPO setup, REINFORCE
-│   ├── evaluate.py          # episode metrics, stats tests
+│   ├── planners.py          # rollout, MCTS
+│   ├── distill.py           # BC + DAgger distillation
+│   ├── rl.py  rl_eval.py    # residual MaskablePPO, REINFORCE, cross-fitted evaluation
 │   ├── registry.py          # results/runs.csv logging
-│   └── render.py            # path-over-photo GIFs
-├── scripts/  notebooks/  tests/  results/  figures/  demo/  report/
-└── archive/                 # superseded versions (week-1 gate/sweep), see archive/README.md
+│   ├── recover.py           # rebuilds lost checkpoints (02c)
+│   ├── viz.py  demo.py      # figures, GIFs, Gradio demo helpers
+├── scripts/                 # data building, training, evaluation, reproduce.py, demo.sh
+├── notebooks/  tests/  results/  figures/  report/  Presentation/  demo/
+├── webapp/                  # FastAPI web app (see webapp/README.md)
+├── weights/                 # Hugging Face model card + MANIFEST.sha256
+└── archive/                 # superseded versions (week-1 gate/sweep, prior v1), see archive/README.md
 ```
